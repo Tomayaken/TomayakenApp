@@ -11,6 +11,16 @@ class _LocationPlatform extends GeolocatorPlatform {
   int requests = 0;
   int positionRequests = 0;
   bool timeout = false;
+  final updates = StreamController<Position>.broadcast();
+  int watchRequests = 0;
+
+  @override
+  Stream<Position> getPositionStream({LocationSettings? locationSettings}) {
+    watchRequests++;
+    expect(locationSettings?.accuracy, LocationAccuracy.high);
+    expect(locationSettings?.distanceFilter, 0);
+    return updates.stream;
+  }
 
   @override
   Future<bool> isLocationServiceEnabled() async => enabled;
@@ -52,7 +62,55 @@ void main() {
     platform = _LocationPlatform();
     GeolocatorPlatform.instance = platform;
   });
-  tearDown(() => GeolocatorPlatform.instance = original);
+  tearDown(() async {
+    await platform.updates.close();
+    GeolocatorPlatform.instance = original;
+  });
+
+  test('位置情報ストリームを座標・精度・日時付きで受け取り、購読解除できる', () async {
+    final positions = <Coordinates>[];
+    final subscription = DeviceLocationService().watch().listen(positions.add);
+    await Future<void>.delayed(Duration.zero);
+    platform.updates.add(
+      await platform.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          timeLimit: Duration(seconds: 20),
+        ),
+      ),
+    );
+    await Future<void>.delayed(Duration.zero);
+    expect(platform.watchRequests, 1);
+    expect(positions.single.latitude, 35);
+    expect(positions.single.accuracyMeters, 10);
+    expect(positions.single.timestamp, DateTime(2026));
+    await subscription.cancel();
+    expect(platform.updates.hasListener, isFalse);
+  });
+
+  test('監視開始時に権限が拒否されたら位置ストリームを開始しない', () async {
+    platform.requestedPermission = LocationPermission.denied;
+    await expectLater(
+      DeviceLocationService().watch(),
+      emitsError(isA<LocationFailure>()),
+    );
+    expect(platform.watchRequests, 0);
+  });
+
+  test('位置サービス停止のストリームエラーを案内用に変換する', () async {
+    final result = expectLater(
+      DeviceLocationService().watch(),
+      emitsError(
+        isA<LocationFailure>().having(
+          (f) => f.problem,
+          'problem',
+          LocationProblem.disabled,
+        ),
+      ),
+    );
+    await Future<void>.delayed(Duration.zero);
+    platform.updates.addError(LocationServiceDisabledException());
+    await result;
+  });
 
   test('未許可なら権限を要求し、許可後だけ座標を取得する', () async {
     final result = await DeviceLocationService().locate();
