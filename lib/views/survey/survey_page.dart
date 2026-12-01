@@ -352,16 +352,7 @@ class _SurveyPageState extends State<SurveyPage> {
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton(
-                  onPressed: () {
-                    debugPrint('年齢区分: $_selectedAgeGroup');
-                    debugPrint('性別: $_selectedGender');
-                    debugPrint('世帯人数: $_familyCount');
-                    debugPrint('避難状況: $_selectedEvacuationStatus');
-                    debugPrint('要配慮者: $_selectedCareNeeds');
-                    debugPrint('必要な支援: $_selectedSupportNeeds');
-                    debugPrint('体調状態: $_selectedHealthCondition');
-                    debugPrint('特記事項: ${_remarksController.text}');
-                  },
+                  onPressed: null,
                   child: const Text('送信'),
                 ),
               ),
