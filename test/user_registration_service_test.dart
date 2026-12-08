@@ -69,7 +69,15 @@ void main() {
       (_) async => http.Response.bytes(
         utf8.encode(
           jsonEncode({
-            'error': {'code': 'INVALID_REQUEST', 'message': '名前が不正です'},
+            'error': {
+              'code': 'INVALID_REQUEST',
+              'message': 'Invalid request.',
+              'details': {
+                'issues': [
+                  {'path': 'name', 'message': '名前が不正です'},
+                ],
+              },
+            },
           }),
         ),
         400,
@@ -86,7 +94,7 @@ void main() {
       throwsA(
         isA<UserRegistrationException>()
             .having((error) => error.code, 'code', 'INVALID_REQUEST')
-            .having((error) => error.message, 'message', '名前が不正です'),
+            .having((error) => error.message, 'message', 'Invalid request.'),
       ),
     );
   });

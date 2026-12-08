@@ -73,8 +73,10 @@ class UserRegistrationService {
       if (body is Map<String, dynamic>) {
         final error = body['error'];
         if (error is Map<String, dynamic>) {
-          errorCode = error['code'] as String?;
-          errorMessage = error['message'] as String?;
+          final code = error['code'];
+          final message = error['message'];
+          if (code is String) errorCode = code;
+          if (message is String) errorMessage = message;
         }
       }
     } on FormatException {
