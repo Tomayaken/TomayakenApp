@@ -3,18 +3,17 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 class UserRegistrationService {
-  UserRegistrationService({
-    http.Client? client,
-    Uri? baseUri,
-  }) : _client = client ?? http.Client(),
-       _baseUri =
-           baseUri ??
-           Uri.parse(
-             const String.fromEnvironment(
-               'API_BASE_URL',
-               defaultValue: 'http://localhost:8080',
-             ),
-           );
+  UserRegistrationService({http.Client? client, Uri? baseUri})
+    : _client = client ?? http.Client(),
+      _baseUri =
+          baseUri ??
+          Uri.parse(
+            const String.fromEnvironment(
+              'API_BASE_URL',
+              defaultValue:
+                  'https://tomayaken-backend-staging.fuyu28.workers.dev/api/v1',
+            ),
+          );
 
   final http.Client _client;
   final Uri _baseUri;
@@ -23,8 +22,12 @@ class UserRegistrationService {
     required String userId,
     required String name,
   }) async {
+    final apiBasePath = _baseUri.path.replaceAll(RegExp(r'/$'), '');
+    final apiBaseUri = apiBasePath.endsWith('/api/v1')
+        ? _baseUri
+        : _baseUri.replace(path: '$apiBasePath/api/v1');
     final endpoint = _baseUri.replace(
-      path: '${_baseUri.path.replaceAll(RegExp(r'/$'), '')}/api/v1/users/$userId',
+      path: '${apiBaseUri.path.replaceAll(RegExp(r'/$'), '')}/users/$userId',
     );
 
     final response = await _client.put(

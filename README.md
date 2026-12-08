@@ -10,7 +10,10 @@ A new Flutter project.
 同じ利用者IDを使用します。
 
 APIの接続先は`--dart-define=API_BASE_URL=<URL>`で指定できます。未指定時は
-`http://localhost:8080`を使用します。
+バックエンドstaging環境
+`https://tomayaken-backend-staging.fuyu28.workers.dev/api/v1`を使用します。
+`API_BASE_URL`にはorigin形式（例: `https://api.example.com`）または
+`/api/v1`を含むベースURLを指定できます。
 
 ```shell
 flutter run --dart-define=API_BASE_URL=https://api.example.com
