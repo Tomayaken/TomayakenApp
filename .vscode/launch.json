@@ -5,7 +5,7 @@
       "name": "Chromeでアプリを起動",
       "request": "launch",
       "type": "dart",
-      "cwd": "C:/Users/monim/OneDrive/デスクトップ/TomayakenApp",
+      "cwd": "${workspaceFolder}",
       "program": "lib/main.dart",
       "deviceId": "chrome",
       "toolArgs": [

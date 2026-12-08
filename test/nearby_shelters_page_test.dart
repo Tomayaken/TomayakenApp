@@ -3,12 +3,19 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:tomayaken_app/services/current_location_service.dart';
 import 'package:tomayaken_app/services/shelter_api.dart';
 import 'package:tomayaken_app/views/shelters/nearby_shelters_page.dart';
 import 'package:tomayaken_app/views/survey/survey_page.dart';
+import 'package:tomayaken_app/views/shelters/shelter_arrival_page.dart';
+
+class _DisabledLocationPlatform extends GeolocatorPlatform {
+  @override
+  Future<bool> isLocationServiceEnabled() async => false;
+}
 
 class _Location implements CurrentLocationService {
   LocationProblem? problem;
@@ -26,7 +33,7 @@ class _Location implements CurrentLocationService {
 }
 
 Map<String, Object> _shelter(String name, int distance, bool full) => {
-  'id': name,
+  'id': 'test-shelter',
   'latitude': 35.0,
   'longitude': 139.0,
   'name': name,
@@ -86,6 +93,23 @@ void main() {
     expect(find.text('直線距離 1.5 km'), findsOneWidget);
     expect(find.text('滞在人数 120人 / 収容人数 100人'), findsOneWidget);
     expect(apiCalls, 1);
+  });
+
+  testWidgets('一覧で選んだ避難所の座標を到着確認画面へ渡す', (tester) async {
+    final original = GeolocatorPlatform.instance;
+    GeolocatorPlatform.instance = _DisabledLocationPlatform();
+    addTearDown(() => GeolocatorPlatform.instance = original);
+    await open(tester);
+    await tester.tap(find.widgetWithText(OutlinedButton, '到着確認').first);
+    await tester.pumpAndSettle();
+    final page = tester.widget<ShelterArrivalPage>(
+      find.byType(ShelterArrivalPage),
+    );
+    expect(page.shelter.name, '近い満員の避難所');
+    expect(page.shelter.id, 'test-shelter');
+    expect(page.shelter.latitude, 35);
+    expect(page.shelter.longitude, 139);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('スマホ幅と大きな文字でも一覧がはみ出さない', (tester) async {

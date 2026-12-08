@@ -11,7 +11,7 @@ Map<String, Object> shelterJson(
   num distance, {
   bool full = false,
 }) => {
-  'id': name,
+  'id': 'test-shelter',
   'latitude': 35.0,
   'longitude': 139.0,
   'name': name,
@@ -122,6 +122,24 @@ void main() {
     );
     addTearDown(api.close);
     expect(await api.nearby(latitude: 35, longitude: 139), isEmpty);
+  });
+
+  test('到着確認に使う避難所IDと座標を保持し、不正な座標を拒否する', () {
+    final shelter = Shelter.fromJson(shelterJson('避難所', 100));
+    expect(shelter.id, 'test-shelter');
+    expect(shelter.latitude, 35);
+    expect(shelter.longitude, 139);
+    expect(
+      () => Shelter.fromJson({...shelterJson('避難所', 100), 'latitude': 91}),
+      throwsFormatException,
+    );
+    expect(
+      () => Shelter.fromJson({
+        ...shelterJson('避難所', 100),
+        'longitude': double.nan,
+      }),
+      throwsFormatException,
+    );
   });
 
   test('収容人数ちょうど、超過、収容人数ゼロも満員になる', () {

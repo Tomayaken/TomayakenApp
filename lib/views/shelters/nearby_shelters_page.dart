@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../models/shelter.dart';
 import '../../services/current_location_service.dart';
 import '../../services/shelter_api.dart';
+import 'shelter_arrival_page.dart';
 
 class NearbySheltersPage extends StatefulWidget {
   const NearbySheltersPage({super.key, this.locationService, this.api});
@@ -269,6 +270,16 @@ class _ShelterCard extends StatelessWidget {
                   '滞在人数 ${shelter.currentOccupancy}人 / 収容人数 ${shelter.capacity}人',
                 ),
               ],
+            ),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: () => Navigator.of(context).push<void>(
+                MaterialPageRoute<void>(
+                  builder: (_) => ShelterArrivalPage(shelter: shelter),
+                ),
+              ),
+              icon: const Icon(Icons.near_me_outlined),
+              label: const Text('到着確認'),
             ),
           ],
         ),
