@@ -34,7 +34,9 @@ void main() {
     final client = MockClient(
       (_) async => http.Response.bytes(
         utf8.encode(
-          jsonEncode({'code': 'INVALID_REQUEST', 'message': '名前が不正です'}),
+          jsonEncode({
+            'error': {'code': 'INVALID_REQUEST', 'message': '名前が不正です'},
+          }),
         ),
         400,
         headers: {'content-type': 'application/json; charset=utf-8'},

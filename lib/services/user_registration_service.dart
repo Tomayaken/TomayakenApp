@@ -43,8 +43,11 @@ class UserRegistrationService {
     try {
       final body = jsonDecode(response.body);
       if (body is Map<String, dynamic>) {
-        errorCode = body['code'] as String?;
-        errorMessage = body['message'] as String?;
+        final error = body['error'];
+        if (error is Map<String, dynamic>) {
+          errorCode = error['code'] as String?;
+          errorMessage = error['message'] as String?;
+        }
       }
     } on FormatException {
       // Fall back to the HTTP status when the server response is not JSON.
