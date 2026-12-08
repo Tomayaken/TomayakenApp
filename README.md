@@ -21,6 +21,27 @@ APIの接続先は`--dart-define=API_BASE_URL=<URL>`で指定できます。未�
 遷移します。UUIDは`shared_preferences`に、バックエンドから返される端末トークンは
 セキュアストレージに保存し、次回以降の名前更新に使用します。
 
+端末トークンを保存していれば、次の起動からは利用者登録を飛ばして避難所マップを
+表示します。
+
+## 利用者APIの呼び方（端末トークン）
+
+利用者API（チェックイン、`/me/household` など）には、登録で受け取った端末トークンを
+`Authorization: Bearer <token>` で付けます。各サービスでヘッダーを付けず、
+`UserSession.client()` が返す `http.Client` を受け取って使ってください。
+
+```dart
+final service = CheckinService(client: session.client());
+```
+
+- `UserSession`（`lib/services/user_session.dart`）が、利用者IDと端末トークンを持ちます。
+  `client()` は `AuthenticatedClient`（`lib/services/authenticated_client.dart`）で、
+  すべてのリクエストにトークンを付けます。
+- トークンを付けたのに 401 が返ったら、トークンが使えなくなった（サーバーの DB を作り直した
+  など）として、新しい利用者IDに切り替え、利用者登録の画面に戻します。世帯やチェックインは
+  引き継げません。
+- テストでは `session.client(inner: MockClient(...))` で HTTP を差し替えられます。
+
 APIの接続先は`--dart-define=API_BASE_URL=<URL>`で指定できます。未指定時は
 バックエンドstaging環境
 `https://tomayaken-backend-staging.fuyu28.workers.dev/api/v1`を使用します。
@@ -35,6 +56,13 @@ flutter run --dart-define=API_BASE_URL=https://api.example.com
 `shelterName`）、`latitude`、`longitude`が必要です。混雑状況は`crowding`、
 `congestion`、`status`のいずれか、距離は`distanceMeters`または`distance`を
 利用できます。
+
+## Flutter の版
+
+`mise.toml` に Flutter の版（3.41.9）を書いています。[mise](https://mise.jdx.dev) を使っているなら
+`mise install` で入り、`mise exec -- flutter test` などで使えます。3.47 以降では
+`package:flutter/material.dart` が非推奨になり、`flutter analyze` で info が出ます。
+
 ## Getting Started
 
 This project is a starting point for a Flutter application.
