@@ -164,6 +164,51 @@ void main() {
     expect(enabled(tester), isTrue);
   });
 
+  testWidgets('静止して監視通知がなくても定期測位でチェックインできる', (tester) async {
+    location.current = fix(0);
+    await open(tester);
+    for (var i = 0; i < 3; i++) {
+      now = now.add(const Duration(seconds: 15));
+      location.current = fix(0);
+      await tester.pump(const Duration(seconds: 15));
+      await tester.pumpAndSettle();
+    }
+    expect(location.requests, 4);
+    expect(enabled(tester), isTrue);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(actions, 1);
+  });
+
+  testWidgets('定期測位でも古い結果や圏外の位置ではチェックインを許可しない', (tester) async {
+    location.current = fix(0);
+    await open(tester);
+    now = now.add(const Duration(seconds: 31));
+    await tester.pump(const Duration(seconds: 15));
+    await tester.pumpAndSettle();
+    expect(enabled(tester), isFalse);
+    location.current = fix(200);
+    await tester.pump(const Duration(seconds: 15));
+    await tester.pumpAndSettle();
+    expect(enabled(tester), isFalse);
+    expect(find.textContaining('チェックイン可能範囲まであと'), findsOneWidget);
+    expect(actions, 0);
+  });
+
+  testWidgets('定期測位の結果が画面の背景移行後に届いても無視する', (tester) async {
+    location.current = fix(0);
+    await open(tester);
+    location.pending = Completer<Coordinates>();
+    await tester.pump(const Duration(seconds: 15));
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    tester.binding.scheduleForcedFrame();
+    await tester.pump();
+    location.pending!.complete(fix(0));
+    await tester.pumpAndSettle();
+    expect(enabled(tester), isFalse);
+    expect(actions, 0);
+  });
+
   testWidgets('監視エラーでは無効にし、再取得で監視を再開できる', (tester) async {
     location.current = fix(50);
     await open(tester);

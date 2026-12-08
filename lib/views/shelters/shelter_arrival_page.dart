@@ -34,6 +34,8 @@ class _ShelterArrivalPageState extends State<ShelterArrivalPage>
   late final ArrivalLocationService _location;
   StreamSubscription<Coordinates>? _subscription;
   Timer? _freshnessTimer;
+  Timer? _refreshTimer;
+  bool _refreshing = false;
   Coordinates? _position;
   ArrivalAssessment _assessment = const ArrivalAssessment(
     ArrivalStatus.waiting,
@@ -59,6 +61,10 @@ class _ShelterArrivalPageState extends State<ShelterArrivalPage>
       if (assessment.status != _assessment.status) {
         setState(() => _assessment = assessment);
       }
+    });
+    // 静止中は位置監視から通知が来ない場合があるため、測位を取り直す。
+    _refreshTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+      unawaited(_refreshPosition());
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _foreground) _restart();
@@ -110,6 +116,7 @@ class _ShelterArrivalPageState extends State<ShelterArrivalPage>
   void dispose() {
     _generation++;
     _freshnessTimer?.cancel();
+    _refreshTimer?.cancel();
     unawaited(_subscription?.cancel());
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -180,6 +187,32 @@ class _ShelterArrivalPageState extends State<ShelterArrivalPage>
       );
     } catch (error) {
       if (mounted && generation == _generation) _failed(error);
+    }
+  }
+
+  Future<void> _refreshPosition() async {
+    if (!mounted ||
+        !_foreground ||
+        !_interactive ||
+        _loading ||
+        _checking ||
+        _refreshing ||
+        _problem != null ||
+        _position == null) {
+      return;
+    }
+    final generation = _generation;
+    _refreshing = true;
+    try {
+      final position = await _location.locate();
+      if (mounted && _foreground && generation == _generation) {
+        // 取得時刻は書き換えず、古い結果なら引き続きチェックインを禁止する。
+        _update(position);
+      }
+    } catch (error) {
+      if (mounted && generation == _generation) _failed(error);
+    } finally {
+      _refreshing = false;
     }
   }
 
