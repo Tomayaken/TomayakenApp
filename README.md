@@ -1,10 +1,121 @@
 # tomayaken_app
 
+## VS Codeでの起動
+
+各メンバーがFlutter SDKをインストールし、`flutter --version`を実行できるようPATHを設定してください。
+SDKの保存場所は各自のVS Codeユーザー設定で指定することもできます。個人の絶対パスはリポジトリに記載しません。
+このフォルダをVS Codeで開き、Dockerのバックエンドを起動した状態でF5を押します。
+共有の起動設定は`${workspaceFolder}`を使い、ローカルAPI `http://localhost:3000`へ接続します。
+起動前のライブラリ取得も各自のPATHのFlutterを使います。Windows以外では`flutter`、Windowsでは`flutter.bat`を実行します。
+
+## 近くの避難所
+
+### 避難所への到着確認
+
+- 一覧の「到着確認」から対象避難所を選ぶと、その画面の表示中だけ現在地を継続監視します。
+- APIの避難所座標と最新の端末位置から直線距離を再計算します。一覧取得時の距離は到着判定に流用しません。
+- 初期しきい値は **100m以内（境界を含む）**。範囲外はチェックインを無効にし、到着判定範囲までの残り距離を表示します。
+- 範囲内に入るとチェックインボタンが有効になり、範囲外に出ると再び無効になります。
+- 位置情報が30秒より古い・取得できない・精度が50mより悪い場合は無効にします。
+  静止中に監視通知が届かない場合にも15秒ごとに再取得し、到着判定を更新します。
+  停止中は「現在地を再取得」で再開できます。背景移行時に監視を停止し、復帰時に取り直します。
+- 押下時は現在地をもう一度取得して判定します。古い画面表示だけでは処理を進めません。
+- **このIssueでは到着判定とボタン制御のみ実装しています。チェックイン登録APIはまだ呼びません。**
+  既定では「到着を確認しました／チェックイン登録はまだ行われていません」と表示します。
+  実際の登録処理は`ShelterArrivalPage.onCheckIn`（`TODO(checkin-api)`）に接続できます。
+- しきい値は`ArrivalPolicy.thresholdMeters`にまとめており、50mなどへ変更できます。
+
+手動確認：Chrome開発者ツールのSensorsで現在地を対象避難所の緯度・経度に変更するか、
+Androidエミュレーターの位置情報を変更します。範囲外→範囲内→範囲外の順に動かして
+ボタンが無効→有効→無効になることを確認してください。ブラウザーはPC由来のGPS精度が
+不足することがあるため、その場合はエミュレーターまたは実機で確認します。
+実際のチェックインを誤登録することなく、この画面で到着条件だけを検証できます。
+
+起動後はスプラッシュ、利用者登録、アンケートの順に表示します。アンケート表示中に災害情報を監視し、災害対応中に「避難所一覧」ボタンを押すと、現在地を取得して避難所を距離順に表示します。
+アンケート送信後は地図を開きます。近隣避難所一覧の取得は「避難所一覧」ボタンから行います。
+アンケート内容のサーバー送信は既存どおり未実装です。
+位置情報は一覧取得時と到着確認画面の表示中に使用します。拒否時は案内ダイアログを表示し、再取得できます。
+Chromeではサイトの位置情報を許可してください（HTTPSまたはlocalhostが必要）。
+
+### 災害開始の検知
+
+- 利用者登録後にアンケート画面を開くと、`GET /api/v1/disasters/active`を確認します。
+- アプリ表示中は、応答完了から30秒後に次の確認を行います。バックグラウンドでは停止し、復帰時に再確認します。
+- `{"disaster": null}`ならGPS取得も避難所APIへの通信も行いません。
+- `disaster.status == "active"`を検知したら「避難所一覧」ボタンを表示します。自動遷移やGPS取得は行いません。
+- ボタンを押したときだけ一覧を開き、GPSを取得します。一覧から戻った場合もボタンから再表示できます。
+- 災害が終了したら、その災害の一覧と案内ダイアログを閉じます。新しい災害IDは再び自動検知します。
+- 通信失敗を災害開始・終了として扱いません。災害の確認処理だけで位置情報の取得は開始しません。
+- **アプリ終了中の通知・バックグラウンドでの自動取得は未実装**です。
+  OpenAPIにプッシュ通知やリアルタイム購読の仕様がないため、表示中の定期確認で対応しています。
+
+### API接続（OpenAPI対応済み・実サーバーの疎通は未確認）
+
+接続先はコードへ固定せず、実行時に指定します。
+
+```sh
+flutter run -d chrome --dart-define=API_BASE_URL=https://YOUR_API_HOST
+```
+
+`YOUR_API_HOST`は実際のAPIホストに置き換えてください。
+VS Codeから実行する場合は、既存の起動設定の`toolArgs`に
+`"--dart-define=API_BASE_URL=https://YOUR_API_HOST"`を指定できます。
+API未設定時は災害確認エラーを表示し、GPS取得を開始しません。架空の災害や避難所で補完しません。
+Webで別ホストに接続する場合は、API側でアプリのオリジンに対するCORS設定が必要です。
+
+2026-11-17に共有された[OpenAPI仕様](https://www.openapiviewer.com/view/2026-11-17T04-34-40-553Z--11d35c7c9c7c95adfdd83d6f38f473f1d5801cd6350dd0e80a14884b24f9df88--openapi-json)に準拠しています。
+仕様に記載されたローカルサーバーは`http://localhost:3000`です。
+ローカルサーバーを別途起動し、`--dart-define=API_BASE_URL=http://localhost:3000`を指定してください。
+AndroidエミュレーターからPCに接続するときは、通常`localhost`ではなく`10.0.2.2`が必要です。
+Android/iOSの平文HTTP許可は追加していないため、実機接続ではHTTPSを使ってください。
+
+- `GET /api/v1/disasters/active`（認証不要）で災害の開始・終了を判定
+- `GET /api/v1/shelters/nearby?latitude=35.0&longitude=139.0&limit=20`（認証不要）で最大20件取得
+- 避難所レスポンスは`items`を持つオブジェクト
+- レスポンス例（テスト用の架空データ）:
+
+```json
+{
+  "items": [{
+    "id": "sample-shelter",
+    "name": "サンプル避難所",
+    "latitude": 35.6812,
+    "longitude": 139.7671,
+    "distanceMeters": 251,
+    "capacity": 100,
+    "currentOccupancy": 40,
+    "isOverCapacity": false
+  }]
+}
+```
+
+距離はAPIの`distanceMeters`を使って昇順に並べ替えます。満員も一覧から除外しません。
+`isOverCapacity: true`または滞在人数が収容人数以上なら「満員」と表示します。
+
+### 端末別の準備
+
+- Android: 通信・おおよその位置・正確な位置の権限をManifestに追加済み。
+- iOS: 使用中の位置情報の説明文をInfo.plistに追加済み。Swift Package Managerで
+  ビルドする場合は`BYPASS_PERMISSION_LOCATION_ALWAYS=1 flutter build ios`で
+  常時位置情報の要求を無効にしてください。実機ビルドは未確認です。
+- Windows: プラグイン用のシンボリックリンク生成にはWindowsの開発者モードが必要です。
+  Chrome実行とテストは、依存関係の取得後に`--no-pub`で検証できます。
+
+### テスト
+
+```sh
+flutter test --no-pub
+```
+
+災害の有無・開始/終了・重複検知・アプリの背景移行に加え、
+位置情報やAPIレスポンスを差し替え、権限拒否・距離順・満員表示・通信失敗・再取得を検証します。
+実際のGPSとAPIの疎通確認は、端末およびAPIの準備後に別途行ってください。
+
 A new Flutter project.
 
 ## 避難所マップ
 
-アプリ起動後、現在地を中心にOpenStreetMapまたは国土地理院地図を表示し、
+アンケート送信後、OpenStreetMapまたは国土地理院地図を表示し、
 `GET /api/v1/shelters` で取得した避難所をピン表示します。ピンを選択すると
 `GET /api/v1/shelters/{shelterId}` から詳細を取得してカードに表示します。
 
@@ -21,8 +132,8 @@ APIの接続先は`--dart-define=API_BASE_URL=<URL>`で指定できます。未�
 遷移します。UUIDは`shared_preferences`に、バックエンドから返される端末トークンは
 セキュアストレージに保存し、次回以降の名前更新に使用します。
 
-端末トークンを保存していれば、次の起動からは利用者登録を飛ばして避難所マップを
-表示します。
+端末トークンを保存していれば、次の起動からは利用者登録を飛ばして、登録した直後と
+同じ画面（災害の監視つきのアンケート）を表示します。
 
 ## 利用者APIの呼び方（端末トークン）
 
@@ -56,12 +167,6 @@ flutter run --dart-define=API_BASE_URL=https://api.example.com
 `shelterName`）、`latitude`、`longitude`が必要です。混雑状況は`crowding`、
 `congestion`、`status`のいずれか、距離は`distanceMeters`または`distance`を
 利用できます。
-
-## Flutter の版
-
-`mise.toml` に Flutter の版（3.41.9）を書いています。[mise](https://mise.jdx.dev) を使っているなら
-`mise install` で入り、`mise exec -- flutter test` などで使えます。3.47 以降では
-`package:flutter/material.dart` が非推奨になり、`flutter analyze` で info が出ます。
 
 ## Getting Started
 

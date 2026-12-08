@@ -3,8 +3,11 @@
   "tasks": [
     {
       "label": "Flutterのライブラリを準備",
-      "type": "process",
-      "command": "C:/Users/monim/develop/flutter/bin/flutter.bat",
+      "type": "shell",
+      "command": "flutter",
+      "windows": {
+        "command": "flutter.bat"
+      },
       "args": ["pub", "get"],
       "options": {
         "cwd": "${workspaceFolder}",

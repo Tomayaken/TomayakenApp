@@ -44,7 +44,7 @@ class _UserRegistrationScreenState extends State<UserRegistrationScreen> {
     } on UserRegistrationException catch (error) {
       if (!mounted) return;
       final message = error.code == 'INVALID_REQUEST'
-          ? error.message
+          ? '入力内容を確認してください。'
           : '利用者登録に失敗しました。時間をおいて再度お試しください。';
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
     } on Exception {

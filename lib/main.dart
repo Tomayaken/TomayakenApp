@@ -7,6 +7,7 @@ import 'screens/user_registration_screen.dart';
 import 'services/user_identity_service.dart';
 import 'services/user_registration_service.dart';
 import 'services/user_session.dart';
+import 'views/disasters/disaster_watch.dart';
 import 'views/survey/survey_page.dart';
 
 Future<void> main() async {
@@ -73,7 +74,7 @@ class _MyAppState extends State<MyApp> {
       nextScreenBuilder: (_) {
         // 登録が成功したときだけ、この画面に進む
         session?.markRegistered();
-        return const SurveyPage(nextScreenBuilder: _buildShelterMapScreen);
+        return _buildAfterRegistration(context);
       },
     );
   }
@@ -91,12 +92,20 @@ class _MyAppState extends State<MyApp> {
         scaffoldBackgroundColor: const Color(0xFFF4F6F9),
       ),
       home: SplashScreen(
+        // 登録済みなら利用者登録だけを飛ばし、登録した直後と同じ画面に進む
         nextScreenBuilder: registered
-            ? _buildShelterMapScreen
+            ? _buildAfterRegistration
             : _buildRegistration,
       ),
     );
   }
+}
+
+/// 利用者登録のあとの画面。アンケートを表示しながら災害を監視する。
+Widget _buildAfterRegistration(BuildContext context) {
+  return const DisasterWatch(
+    child: SurveyPage(nextScreenBuilder: _buildShelterMapScreen),
+  );
 }
 
 Widget _buildShelterMapScreen(BuildContext context) {

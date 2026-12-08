@@ -2,11 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tomayaken_app/main.dart';
-import 'package:tomayaken_app/screens/shelter_map_screen.dart';
 import 'package:tomayaken_app/screens/user_registration_screen.dart';
 import 'package:tomayaken_app/services/device_token_storage.dart';
 import 'package:tomayaken_app/services/user_identity_service.dart';
 import 'package:tomayaken_app/services/user_session.dart';
+import 'package:tomayaken_app/views/disasters/disaster_watch.dart';
+import 'package:tomayaken_app/views/survey/survey_page.dart';
 
 class _MemoryDeviceTokenStorage implements DeviceTokenStorage {
   final Map<String, String> tokens = {};
@@ -36,12 +37,13 @@ Future<void> _passSplash(WidgetTester tester) async {
 }
 
 void main() {
-  testWidgets('登録済みなら、利用者登録を飛ばして避難所マップへ進む', (tester) async {
+  testWidgets('登録済みなら、利用者登録を飛ばしてアンケート（災害の監視つき）へ進む', (tester) async {
     final session = await tester.runAsync(_registeredSession);
     await tester.pumpWidget(MyApp(session: session));
     await _passSplash(tester);
 
-    expect(find.byType(ShelterMapScreen), findsOneWidget);
+    expect(find.byType(SurveyPage), findsOneWidget);
+    expect(find.byType(DisasterWatch), findsOneWidget);
     expect(find.byType(UserRegistrationScreen), findsNothing);
   });
 
@@ -49,14 +51,14 @@ void main() {
     final session = (await tester.runAsync(_registeredSession))!;
     await tester.pumpWidget(MyApp(session: session));
     await _passSplash(tester);
-    expect(find.byType(ShelterMapScreen), findsOneWidget);
+    expect(find.byType(SurveyPage), findsOneWidget);
 
     await tester.runAsync(session.expire);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
 
     expect(find.byType(UserRegistrationScreen), findsOneWidget);
-    expect(find.byType(ShelterMapScreen), findsNothing);
+    expect(find.byType(SurveyPage), findsNothing);
     expect(find.text('登録情報が無効になりました。もう一度登録してください。'), findsOneWidget);
     final screen = tester.widget<UserRegistrationScreen>(
       find.byType(UserRegistrationScreen),
