@@ -9,7 +9,9 @@ enum EvacuationStatus { evacuating, planning, notEvacuating }
 enum HealthCondition { healthy, minorIssue, medicalSupportRequired }
 
 class SurveyPage extends StatefulWidget {
-  const SurveyPage({super.key});
+  const SurveyPage({super.key, this.nextScreenBuilder});
+
+  final WidgetBuilder? nextScreenBuilder;
 
   @override
   State<SurveyPage> createState() => _SurveyPageState();
@@ -273,6 +275,12 @@ class _SurveyPageState extends State<SurveyPage> {
                     debugPrint('必要な支援: $_selectedSupportNeeds');
                     debugPrint('体調状態: $_selectedHealthCondition');
                     debugPrint('特記事項: ${_remarksController.text}');
+                    final nextScreenBuilder = widget.nextScreenBuilder;
+                    if (nextScreenBuilder != null) {
+                      Navigator.of(context).pushReplacement<void, void>(
+                        MaterialPageRoute<void>(builder: nextScreenBuilder),
+                      );
+                    }
                   },
                   child: const Text('送信'),
                 ),
