@@ -54,10 +54,10 @@ class ShelterApi {
       if (item is! Map<String, dynamic>) {
         throw const FormatException('Expected a shelter object');
       }
-      return Shelter.fromJson(item);
+      return Shelter.fromNearbyJson(item);
     }).toList();
     // APIの返却順にかかわらず直線距離の昇順で表示する。満員も除外しない。
-    shelters.sort((a, b) => a.distanceMeters.compareTo(b.distanceMeters));
+    shelters.sort((a, b) => a.distanceMeters!.compareTo(b.distanceMeters!));
     return shelters;
   }
 

@@ -2,15 +2,15 @@
 
 ## 近くの避難所
 
-起動後はアンケート画面を表示します。災害対応中に「避難所一覧」ボタンを押すと、現在地を取得して避難所を距離順に表示します。
-アンケート送信は現在地取得のきっかけにはなりません。
+起動後はスプラッシュ、利用者登録、アンケートの順に表示します。アンケート表示中に災害情報を監視し、災害対応中に「避難所一覧」ボタンを押すと、現在地を取得して避難所を距離順に表示します。
+アンケート送信後は地図を開きます。近隣避難所一覧の取得は「避難所一覧」ボタンから行います。
 アンケート内容のサーバー送信は既存どおり未実装です。
 位置情報は一覧の取得時だけ使用します。拒否時は案内ダイアログを表示し、再取得できます。
 Chromeではサイトの位置情報を許可してください（HTTPSまたはlocalhostが必要）。
 
 ### 災害開始の検知
 
-- スプラッシュ終了後、`GET /api/v1/disasters/active`を確認します。
+- 利用者登録後にアンケート画面を開くと、`GET /api/v1/disasters/active`を確認します。
 - アプリ表示中は、応答完了から30秒後に次の確認を行います。バックグラウンドでは停止し、復帰時に再確認します。
 - `{"disaster": null}`ならGPS取得も避難所APIへの通信も行いません。
 - `disaster.status == "active"`を検知したら「避難所一覧」ボタンを表示します。自動遷移やGPS取得は行いません。
@@ -48,7 +48,10 @@ Android/iOSの平文HTTP許可は追加していないため、実機接続で�
 ```json
 {
   "items": [{
+    "id": "sample-shelter",
     "name": "サンプル避難所",
+    "latitude": 35.6812,
+    "longitude": 139.7671,
     "distanceMeters": 251,
     "capacity": 100,
     "currentOccupancy": 40,
@@ -81,12 +84,24 @@ flutter test --no-pub
 
 A new Flutter project.
 
+## 避難所マップ
+
+アンケート送信後、OpenStreetMapまたは国土地理院地図を表示し、
+`GET /api/v1/shelters` で取得した避難所をピン表示します。ピンを選択すると
+`GET /api/v1/shelters/{shelterId}` から詳細を取得してカードに表示します。
+
+APIの接続先は`--dart-define=API_BASE_URL=<URL>`で指定できます。未指定時は
+バックエンドstaging環境
+`https://tomayaken-backend-staging.fuyu28.workers.dev/api/v1`を使用します。
+
+地図タイルの利用時は各提供元の利用規約を確認してください。
+
 ## 利用者登録
 
 初回起動時にUUID v4を生成して端末へ保存し、入力された名前を
 `PUT /api/v1/users/{userId}` へ送信します。登録に成功すると初回アンケートへ
-遷移します。UUIDは`shared_preferences`に保存されるため、アプリを再起動しても
-同じ利用者IDを使用します。
+遷移します。UUIDは`shared_preferences`に、バックエンドから返される端末トークンは
+セキュアストレージに保存し、次回以降の名前更新に使用します。
 
 APIの接続先は`--dart-define=API_BASE_URL=<URL>`で指定できます。未指定時は
 バックエンドstaging環境
@@ -98,6 +113,10 @@ APIの接続先は`--dart-define=API_BASE_URL=<URL>`で指定できます。未�
 flutter run --dart-define=API_BASE_URL=https://api.example.com
 ```
 
+避難所データには少なくとも`id`（または`shelterId`）、`name`（または
+`shelterName`）、`latitude`、`longitude`が必要です。混雑状況は`crowding`、
+`congestion`、`status`のいずれか、距離は`distanceMeters`または`distance`を
+利用できます。
 ## Getting Started
 
 This project is a starting point for a Flutter application.

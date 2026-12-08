@@ -11,6 +11,9 @@ Map<String, Object> shelterJson(
   num distance, {
   bool full = false,
 }) => {
+  'id': name,
+  'latitude': 35.0,
+  'longitude': 139.0,
   'name': name,
   'distanceMeters': distance,
   'capacity': 100,

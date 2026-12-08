@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'screens/shelter_map_screen.dart';
 import 'screens/splash_screen.dart';
 import 'screens/user_registration_screen.dart';
 import 'services/user_identity_service.dart';
@@ -17,11 +18,7 @@ Future<void> main() async {
 }
 
 class MyApp extends StatelessWidget {
-  const MyApp({
-    super.key,
-    this.userId = 'test-user',
-    this.registrationService,
-  });
+  const MyApp({super.key, this.userId = 'test-user', this.registrationService});
 
   final String userId;
   final UserRegistrationService? registrationService;
@@ -32,20 +29,22 @@ class MyApp extends StatelessWidget {
       title: '避難所ナビ',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF2563A6),
-        ),
+        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF2563A6)),
         scaffoldBackgroundColor: const Color(0xFFF4F6F9),
       ),
       home: SplashScreen(
         nextScreenBuilder: (_) => UserRegistrationScreen(
           userId: userId,
-          registrationService:
-              registrationService ?? UserRegistrationService(),
-          nextScreenBuilder: (_) =>
-              const DisasterWatch(child: SurveyPage()),
+          registrationService: registrationService ?? UserRegistrationService(),
+          nextScreenBuilder: (_) => const DisasterWatch(
+            child: SurveyPage(nextScreenBuilder: _buildShelterMapScreen),
+          ),
         ),
       ),
     );
   }
+}
+
+Widget _buildShelterMapScreen(BuildContext context) {
+  return const ShelterMapScreen();
 }

@@ -26,6 +26,9 @@ class _Location implements CurrentLocationService {
 }
 
 Map<String, Object> _shelter(String name, int distance, bool full) => {
+  'id': name,
+  'latitude': 35.0,
+  'longitude': 139.0,
   'name': name,
   'distanceMeters': distance,
   'capacity': 100,

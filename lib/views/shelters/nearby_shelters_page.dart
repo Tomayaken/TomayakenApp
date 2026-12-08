@@ -226,9 +226,10 @@ class _ShelterCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final full = shelter.isFull;
-    final distance = shelter.distanceMeters < 1000
-        ? '${shelter.distanceMeters.round()} m'
-        : '${(shelter.distanceMeters / 1000).toStringAsFixed(1)} km';
+    final meters = shelter.distanceMeters!;
+    final distance = meters < 1000
+        ? '${meters.round()} m'
+        : '${(meters / 1000).toStringAsFixed(1)} km';
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       child: Padding(
