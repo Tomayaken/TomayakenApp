@@ -22,6 +22,10 @@ class ShelterMapScreen extends StatefulWidget {
 
 class _ShelterMapScreenState extends State<ShelterMapScreen> {
   static const _fallbackCenter = LatLng(35.681236, 139.767125);
+  static const _shelterIdsWithoutMapPins = {
+    '01a19fe0-339a-77ad-8adf-2fd52c8110fa',
+    '01a19fe0-339d-7651-b398-8ae97d2d07cb',
+  };
 
   late final ShelterService _shelterService;
   late final LocationService _locationService;
@@ -122,7 +126,7 @@ class _ShelterMapScreenState extends State<ShelterMapScreen> {
                 FlutterMap(
                   mapController: _mapController,
                   options: MapOptions(
-                    initialCenter: _center,
+                    initialCenter: _fallbackCenter,
                     initialZoom: 13,
                     onTap: (_, _) => setState(() => _selectedShelter = null),
                   ),
@@ -136,22 +140,31 @@ class _ShelterMapScreenState extends State<ShelterMapScreen> {
                     ),
                     MarkerLayer(
                       markers: [
-                        ..._shelters.map(
-                          (shelter) => Marker(
-                            point: LatLng(shelter.latitude, shelter.longitude),
-                            width: 44,
-                            height: 44,
-                            child: IconButton(
-                              tooltip: shelter.name,
-                              onPressed: () => _selectShelter(shelter),
-                              icon: const Icon(
-                                Icons.location_on,
-                                color: Colors.red,
-                                size: 36,
+                        ..._shelters
+                            .where(
+                              (shelter) => !_shelterIdsWithoutMapPins.contains(
+                                shelter.id,
+                              ),
+                            )
+                            .map(
+                              (shelter) => Marker(
+                                point: LatLng(
+                                  shelter.latitude,
+                                  shelter.longitude,
+                                ),
+                                width: 44,
+                                height: 44,
+                                child: IconButton(
+                                  tooltip: shelter.name,
+                                  onPressed: () => _selectShelter(shelter),
+                                  icon: const Icon(
+                                    Icons.location_on,
+                                    color: Colors.red,
+                                    size: 36,
+                                  ),
+                                ),
                               ),
                             ),
-                          ),
-                        ),
                         if (_currentPosition != null)
                           Marker(
                             point: LatLng(
