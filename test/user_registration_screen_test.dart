@@ -5,7 +5,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:tomayaken_app/screens/user_registration_screen.dart';
+import 'package:tomayaken_app/services/device_token_storage.dart';
 import 'package:tomayaken_app/services/user_registration_service.dart';
+
+class _MemoryDeviceTokenStorage implements DeviceTokenStorage {
+  @override
+  Future<String?> read(String userId) async => null;
+
+  @override
+  Future<void> write(String userId, String token) async {}
+}
 
 void main() {
   testWidgets('INVALID_REQUESTはサーバーの開発者向けメッセージを表示しない', (tester) async {
@@ -28,6 +37,7 @@ void main() {
           registrationService: UserRegistrationService(
             client: client,
             baseUri: Uri.parse('https://example.com'),
+            tokenStorage: _MemoryDeviceTokenStorage(),
           ),
           nextScreenBuilder: (_) => const SizedBox.shrink(),
         ),

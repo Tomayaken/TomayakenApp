@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tomayaken_app/main.dart';
+import 'package:tomayaken_app/screens/shelter_map_screen.dart';
 import 'package:tomayaken_app/screens/splash_screen.dart';
 import 'package:tomayaken_app/screens/user_registration_screen.dart';
 
@@ -16,15 +17,28 @@ Widget _testApp() => MaterialApp(
   home: SplashScreen(nextScreenBuilder: (_) => const _TestDestination()),
 );
 
+Widget _mapTestApp() => MaterialApp(
+  home: SplashScreen(nextScreenBuilder: (_) => const ShelterMapScreen()),
+);
+
 void main() {
+  testWidgets('アプリ起動後、スプラッシュから避難所マップへ遷移する', (tester) async {
+    await tester.pumpWidget(_mapTestApp());
+    expect(find.byType(SplashScreen), findsOneWidget);
+    expect(find.byType(ShelterMapScreen), findsNothing);
+    await tester.pump(const Duration(milliseconds: 1999));
+    await tester.pump(const Duration(milliseconds: 1));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byType(ShelterMapScreen), findsOneWidget);
+    expect(find.text('避難所マップ'), findsOneWidget);
+  });
+
   testWidgets('アプリ起動後、スプラッシュから利用者登録へ遷移する', (tester) async {
     await tester.pumpWidget(const MyApp());
     expect(find.byType(SplashScreen), findsOneWidget);
     expect(find.byType(UserRegistrationScreen), findsNothing);
-
     await tester.pump(const Duration(seconds: 2));
     await tester.pumpAndSettle();
-
     expect(find.byType(UserRegistrationScreen), findsOneWidget);
     expect(find.text('利用者登録'), findsOneWidget);
     expect(find.byType(SplashScreen), findsNothing);
