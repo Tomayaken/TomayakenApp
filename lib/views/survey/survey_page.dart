@@ -1,32 +1,17 @@
 import 'package:flutter/material.dart';
 
-enum AgeGroup {
-  child,
-  teenager,
-  adult,
-  senior,
-}
+enum AgeGroup { child, teenager, adult, senior }
 
-enum Gender {
-  male,
-  female,
-  noAnswer,
-}
+enum Gender { male, female, noAnswer }
 
-enum EvacuationStatus {
-  evacuating,
-  planning,
-  notEvacuating,
-}
+enum EvacuationStatus { evacuating, planning, notEvacuating }
 
-enum HealthCondition {
-  healthy,
-  minorIssue,
-  medicalSupportRequired,
-}
+enum HealthCondition { healthy, minorIssue, medicalSupportRequired }
 
 class SurveyPage extends StatefulWidget {
-  const SurveyPage({super.key});
+  const SurveyPage({super.key, this.nextScreenBuilder});
+
+  final WidgetBuilder? nextScreenBuilder;
 
   @override
   State<SurveyPage> createState() => _SurveyPageState();
@@ -42,13 +27,7 @@ class _SurveyPageState extends State<SurveyPage> {
 
   final Set<String> _selectedCareNeeds = {};
 
-  final List<String> _careNeedOptions = [
-    '高齢者',
-    '乳幼児',
-    '妊婦',
-    '障害者',
-    'その他',
-  ];
+  final List<String> _careNeedOptions = ['高齢者', '乳幼児', '妊婦', '障害者', 'その他'];
 
   final Set<String> _selectedSupportNeeds = {};
 
@@ -63,11 +42,9 @@ class _SurveyPageState extends State<SurveyPage> {
     'その他',
   ];
 
-  final TextEditingController _remarksController =
-    TextEditingController();
+  final TextEditingController _remarksController = TextEditingController();
 
-  final TextEditingController _familyCountController =
-      TextEditingController();
+  final TextEditingController _familyCountController = TextEditingController();
 
   @override
   void dispose() {
@@ -79,9 +56,7 @@ class _SurveyPageState extends State<SurveyPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('初回アンケート'),
-      ),
+      appBar: AppBar(title: const Text('初回アンケート')),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(16),
@@ -92,116 +67,78 @@ class _SurveyPageState extends State<SurveyPage> {
 
               const Text(
                 '年齢区分',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              ),
+
+              RadioGroup<AgeGroup>(
+                groupValue: _selectedAgeGroup,
+                onChanged: (value) => setState(() {
+                  _selectedAgeGroup = value;
+                }),
+                child: const Column(
+                  children: [
+                    RadioListTile<AgeGroup>(
+                      title: Text('0〜6歳'),
+                      value: AgeGroup.child,
+                    ),
+                    RadioListTile<AgeGroup>(
+                      title: Text('7〜18歳'),
+                      value: AgeGroup.teenager,
+                    ),
+                    RadioListTile<AgeGroup>(
+                      title: Text('19〜64歳'),
+                      value: AgeGroup.adult,
+                    ),
+                    RadioListTile<AgeGroup>(
+                      title: Text('65歳以上'),
+                      value: AgeGroup.senior,
+                    ),
+                  ],
                 ),
-              ),
-
-              RadioListTile<AgeGroup>(
-                title: const Text('0〜6歳'),
-                value: AgeGroup.child,
-                groupValue: _selectedAgeGroup,
-                onChanged: (value) {
-                  setState(() {
-                    _selectedAgeGroup = value;
-                  });
-                },
-              ),
-
-              RadioListTile<AgeGroup>(
-                title: const Text('7〜18歳'),
-                value: AgeGroup.teenager,
-                groupValue: _selectedAgeGroup,
-                onChanged: (value) {
-                  setState(() {
-                    _selectedAgeGroup = value;
-                  });
-                },
-              ),
-
-              RadioListTile<AgeGroup>(
-                title: const Text('19〜64歳'),
-                value: AgeGroup.adult,
-                groupValue: _selectedAgeGroup,
-                onChanged: (value) {
-                  setState(() {
-                    _selectedAgeGroup = value;
-                  });
-                },
-              ),
-
-              RadioListTile<AgeGroup>(
-                title: const Text('65歳以上'),
-                value: AgeGroup.senior,
-                groupValue: _selectedAgeGroup,
-                onChanged: (value) {
-                  setState(() {
-                    _selectedAgeGroup = value;
-                  });
-                },
               ),
 
               const SizedBox(height: 24),
 
               const Text(
                 '性別',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              ),
+
+              RadioGroup<Gender>(
+                groupValue: _selectedGender,
+                onChanged: (value) => setState(() {
+                  _selectedGender = value;
+                }),
+                child: const Column(
+                  children: [
+                    RadioListTile<Gender>(
+                      title: Text('男性'),
+                      value: Gender.male,
+                    ),
+                    RadioListTile<Gender>(
+                      title: Text('女性'),
+                      value: Gender.female,
+                    ),
+                    RadioListTile<Gender>(
+                      title: Text('回答しない'),
+                      value: Gender.noAnswer,
+                    ),
+                  ],
                 ),
-              ),
-
-              RadioListTile<Gender>(
-                title: const Text('男性'),
-                value: Gender.male,
-                groupValue: _selectedGender,
-                onChanged: (value) {
-                  setState(() {
-                    _selectedGender = value;
-                  });
-                },
-              ),
-
-              RadioListTile<Gender>(
-                title: const Text('女性'),
-                value: Gender.female,
-                groupValue: _selectedGender,
-                onChanged: (value) {
-                  setState(() {
-                    _selectedGender = value;
-                  });
-                },
-              ),
-
-              RadioListTile<Gender>(
-                title: const Text('回答しない'),
-                value: Gender.noAnswer,
-                groupValue: _selectedGender,
-                onChanged: (value) {
-                  setState(() {
-                    _selectedGender = value;
-                  });
-                },
               ),
 
               const SizedBox(height: 24),
 
               const Text(
                 '世帯人数',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                ),
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
               ),
 
               const SizedBox(height: 8),
 
               DropdownButtonFormField<int>(
-                value: _familyCount,
-                decoration: const InputDecoration(
-                  border: OutlineInputBorder(),
-                ),
+                initialValue: _familyCount,
+                decoration: const InputDecoration(border: OutlineInputBorder()),
                 items: List.generate(
                   10,
                   (index) => DropdownMenuItem(
@@ -220,43 +157,30 @@ class _SurveyPageState extends State<SurveyPage> {
 
               const Text(
                 '避難状況',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              ),
+
+              RadioGroup<EvacuationStatus>(
+                groupValue: _selectedEvacuationStatus,
+                onChanged: (value) => setState(() {
+                  _selectedEvacuationStatus = value;
+                }),
+                child: const Column(
+                  children: [
+                    RadioListTile<EvacuationStatus>(
+                      title: Text('避難中'),
+                      value: EvacuationStatus.evacuating,
+                    ),
+                    RadioListTile<EvacuationStatus>(
+                      title: Text('避難予定'),
+                      value: EvacuationStatus.planning,
+                    ),
+                    RadioListTile<EvacuationStatus>(
+                      title: Text('避難しない'),
+                      value: EvacuationStatus.notEvacuating,
+                    ),
+                  ],
                 ),
-              ),
-
-              RadioListTile<EvacuationStatus>(
-                title: const Text('避難中'),
-                value: EvacuationStatus.evacuating,
-                groupValue: _selectedEvacuationStatus,
-                onChanged: (value) {
-                  setState(() {
-                    _selectedEvacuationStatus = value;
-                  });
-                },
-              ),
-
-              RadioListTile<EvacuationStatus>(
-                title: const Text('避難予定'),
-                value: EvacuationStatus.planning,
-                groupValue: _selectedEvacuationStatus,
-                onChanged: (value) {
-                  setState(() {
-                    _selectedEvacuationStatus = value;
-                  });
-                },
-              ),
-
-              RadioListTile<EvacuationStatus>(
-                title: const Text('避難しない'),
-                value: EvacuationStatus.notEvacuating,
-                groupValue: _selectedEvacuationStatus,
-                onChanged: (value) {
-                  setState(() {
-                    _selectedEvacuationStatus = value;
-                  });
-                },
               ),
 
               const SizedBox(height: 24),
@@ -301,37 +225,27 @@ class _SurveyPageState extends State<SurveyPage> {
 
               _buildSectionTitle('体調状態'),
 
-              RadioListTile<HealthCondition>(
-                title: const Text('問題なし'),
-                value: HealthCondition.healthy,
+              RadioGroup<HealthCondition>(
                 groupValue: _selectedHealthCondition,
-                onChanged: (value) {
-                  setState(() {
-                    _selectedHealthCondition = value;
-                  });
-                },
-              ),
-
-              RadioListTile<HealthCondition>(
-                title: const Text('軽度の不調'),
-                value: HealthCondition.minorIssue,
-                groupValue: _selectedHealthCondition,
-                onChanged: (value) {
-                  setState(() {
-                    _selectedHealthCondition = value;
-                  });
-                },
-              ),
-
-              RadioListTile<HealthCondition>(
-                title: const Text('医療支援が必要'),
-                value: HealthCondition.medicalSupportRequired,
-                groupValue: _selectedHealthCondition,
-                onChanged: (value) {
-                  setState(() {
-                    _selectedHealthCondition = value;
-                  });
-                },
+                onChanged: (value) => setState(() {
+                  _selectedHealthCondition = value;
+                }),
+                child: const Column(
+                  children: [
+                    RadioListTile<HealthCondition>(
+                      title: Text('問題なし'),
+                      value: HealthCondition.healthy,
+                    ),
+                    RadioListTile<HealthCondition>(
+                      title: Text('軽度の不調'),
+                      value: HealthCondition.minorIssue,
+                    ),
+                    RadioListTile<HealthCondition>(
+                      title: Text('医療支援が必要'),
+                      value: HealthCondition.medicalSupportRequired,
+                    ),
+                  ],
+                ),
               ),
 
               const SizedBox(height: 24),
@@ -361,6 +275,12 @@ class _SurveyPageState extends State<SurveyPage> {
                     debugPrint('必要な支援: $_selectedSupportNeeds');
                     debugPrint('体調状態: $_selectedHealthCondition');
                     debugPrint('特記事項: ${_remarksController.text}');
+                    final nextScreenBuilder = widget.nextScreenBuilder;
+                    if (nextScreenBuilder != null) {
+                      Navigator.of(context).pushReplacement<void, void>(
+                        MaterialPageRoute<void>(builder: nextScreenBuilder),
+                      );
+                    }
                   },
                   child: const Text('送信'),
                 ),
@@ -379,33 +299,7 @@ class _SurveyPageState extends State<SurveyPage> {
       padding: const EdgeInsets.only(bottom: 12),
       child: Text(
         title,
-        style: const TextStyle(
-          fontSize: 20,
-          fontWeight: FontWeight.bold,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildPlaceholder(String label) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: Colors.grey.shade100,
-          border: Border.all(
-            color: Colors.grey.shade300,
-          ),
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            color: Colors.grey.shade700,
-          ),
-        ),
+        style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
       ),
     );
   }
