@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:latlong2/latlong.dart';
 
 import '../models/shelter.dart';
 import '../services/shelter_service.dart';
@@ -24,7 +25,8 @@ class _ShelterMapScreenState extends State<ShelterMapScreen> {
 
   late final ShelterService _shelterService;
   late final LocationService _locationService;
-  GoogleMapController? _mapController;
+  final MapController _mapController = MapController();
+  bool _useGsiMap = false;
   List<Shelter> _shelters = [];
   Position? _currentPosition;
   Shelter? _selectedShelter;
@@ -100,30 +102,100 @@ class _ShelterMapScreenState extends State<ShelterMapScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('避難所マップ')),
+      appBar: AppBar(
+        title: const Text('避難所マップ'),
+        actions: [
+          PopupMenuButton<bool>(
+            tooltip: '地図を切り替え',
+            onSelected: (value) => setState(() => _useGsiMap = value),
+            itemBuilder: (context) => const [
+              PopupMenuItem(value: false, child: Text('OpenStreetMap')),
+              PopupMenuItem(value: true, child: Text('国土地理院地図')),
+            ],
+          ),
+        ],
+      ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : Stack(
               children: [
-                GoogleMap(
-                  initialCameraPosition: CameraPosition(
-                    target: _center,
-                    zoom: 13,
+                FlutterMap(
+                  mapController: _mapController,
+                  options: MapOptions(
+                    initialCenter: _center,
+                    initialZoom: 13,
+                    onTap: (_, _) => setState(() => _selectedShelter = null),
                   ),
-                  onMapCreated: (controller) => _mapController = controller,
-                  onTap: (_) => setState(() => _selectedShelter = null),
-                  myLocationEnabled: _currentPosition != null,
-                  myLocationButtonEnabled: false,
-                  markers: {
-                    ..._shelters.map(
-                      (shelter) => Marker(
-                        markerId: MarkerId(shelter.id),
-                        position: LatLng(shelter.latitude, shelter.longitude),
-                        infoWindow: InfoWindow(title: shelter.name),
-                        onTap: () => _selectShelter(shelter),
+                  children: [
+                    TileLayer(
+                      urlTemplate: _useGsiMap
+                          ? 'https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png'
+                          : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                      userAgentPackageName: 'com.tomayaken.app',
+                      maxNativeZoom: _useGsiMap ? 18 : 19,
+                    ),
+                    MarkerLayer(
+                      markers: [
+                        ..._shelters.map(
+                          (shelter) => Marker(
+                            point: LatLng(shelter.latitude, shelter.longitude),
+                            width: 44,
+                            height: 44,
+                            child: IconButton(
+                              tooltip: shelter.name,
+                              onPressed: () => _selectShelter(shelter),
+                              icon: const Icon(
+                                Icons.location_on,
+                                color: Colors.red,
+                                size: 36,
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (_currentPosition != null)
+                          Marker(
+                            point: LatLng(
+                              _currentPosition!.latitude,
+                              _currentPosition!.longitude,
+                            ),
+                            width: 32,
+                            height: 32,
+                            child: const DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: Colors.blue,
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(
+                                Icons.my_location,
+                                color: Colors.white,
+                                size: 20,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+                Align(
+                  alignment: Alignment.bottomRight,
+                  child: SafeArea(
+                    minimum: const EdgeInsets.all(4),
+                    child: DecoratedBox(
+                      decoration: const BoxDecoration(color: Colors.white),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 4,
+                          vertical: 2,
+                        ),
+                        child: Text(
+                          _useGsiMap
+                              ? '地図: 国土地理院'
+                              : '© OpenStreetMap contributors',
+                          style: Theme.of(context).textTheme.labelSmall,
+                        ),
                       ),
                     ),
-                  },
+                  ),
                 ),
                 if (_errorMessage != null)
                   _ErrorBanner(
@@ -145,13 +217,7 @@ class _ShelterMapScreenState extends State<ShelterMapScreen> {
           ? null
           : FloatingActionButton(
               tooltip: '現在地へ移動',
-              onPressed: _mapController == null
-                  ? null
-                  : () => _mapController!.animateCamera(
-                      CameraUpdate.newCameraPosition(
-                        CameraPosition(target: _center, zoom: 13),
-                      ),
-                    ),
+              onPressed: () => _mapController.move(_center, 13),
               child: const Icon(Icons.my_location),
             ),
     );

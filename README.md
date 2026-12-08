@@ -4,7 +4,7 @@ A new Flutter project.
 
 ## 避難所マップ
 
-アプリ起動後、現在地を中心にGoogle Mapsを表示し、
+アプリ起動後、現在地を中心にOpenStreetMapまたは国土地理院地図を表示し、
 `GET /api/v1/shelters` で取得した避難所をピン表示します。ピンを選択すると
 `GET /api/v1/shelters/{shelterId}` から詳細を取得してカードに表示します。
 
@@ -12,18 +12,7 @@ APIの接続先は`--dart-define=API_BASE_URL=<URL>`で指定できます。未�
 バックエンドstaging環境
 `https://tomayaken-backend-staging.fuyu28.workers.dev/api/v1`を使用します。
 
-Google Mapsを利用するには、Google CloudでMaps SDK for Android/iOSを有効化し、
-APIキーを設定してください。Androidは`-PgoogleMapsApiKey=<KEY>`、
-iOSは`Info.plist`の`GOOGLE_MAPS_API_KEY`へ設定します。APIキーはリポジトリへ
-コミットしないでください。
-
-### 後で実施する設定
-
-- [ ] Google Cloudプロジェクトを作成または選択する
-- [ ] Maps SDK for Android / iOSを有効化する
-- [ ] APIキーを発行し、AndroidとiOSへ安全に設定する
-- [ ] APIキーのアプリ制限・API制限・課金設定を確認する
-- [ ] 実機またはエミュレータでGoogle Mapsの表示を確認する
+地図タイルの利用時は各提供元の利用規約を確認してください。
 
 ## 利用者登録
 

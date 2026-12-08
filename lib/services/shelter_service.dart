@@ -5,17 +5,17 @@ import 'package:http/http.dart' as http;
 import '../models/shelter.dart';
 
 class ShelterService {
-  ShelterService({
-    http.Client? client,
-    Uri? baseUri,
-  }) : _client = client ?? http.Client(),
-       _baseUri = baseUri ??
-           Uri.parse(
-             const String.fromEnvironment(
-               'API_BASE_URL',
-               defaultValue: 'http://localhost:8080',
-             ),
-           );
+  ShelterService({http.Client? client, Uri? baseUri})
+    : _client = client ?? http.Client(),
+      _baseUri =
+          baseUri ??
+          Uri.parse(
+            const String.fromEnvironment(
+              'API_BASE_URL',
+              defaultValue:
+                  'https://tomayaken-backend-staging.fuyu28.workers.dev/api/v1',
+            ),
+          );
 
   final http.Client _client;
   final Uri _baseUri;
@@ -27,19 +27,17 @@ class ShelterService {
     final items = decoded is List
         ? decoded
         : decoded is Map<String, dynamic>
-            ? decoded['shelters']
-            : null;
+        ? decoded['items'] ?? decoded['shelters']
+        : null;
     if (items is! List) {
       throw const ShelterServiceException('避難所一覧の形式が不正です。');
     }
-    return items
-        .map((item) {
-          if (item is! Map<String, dynamic>) {
-            throw const ShelterServiceException('避難所データの形式が不正です。');
-          }
-          return Shelter.fromJson(item);
-        })
-        .toList();
+    return items.map((item) {
+      if (item is! Map<String, dynamic>) {
+        throw const ShelterServiceException('避難所データの形式が不正です。');
+      }
+      return Shelter.fromJson(item);
+    }).toList();
   }
 
   Future<Shelter> fetchShelter(String shelterId) async {
@@ -51,14 +49,23 @@ class ShelterService {
     if (decoded is! Map<String, dynamic>) {
       throw const ShelterServiceException('避難所詳細の形式が不正です。');
     }
-    return Shelter.fromJson(decoded['shelter'] is Map<String, dynamic>
-        ? decoded['shelter'] as Map<String, dynamic>
-        : decoded);
+    return Shelter.fromJson(
+      decoded['shelter'] is Map<String, dynamic>
+          ? decoded['shelter'] as Map<String, dynamic>
+          : decoded,
+    );
   }
 
   Uri _endpoint(String path) {
+    final normalizedPath = path.startsWith('/api/v1/')
+        ? path.substring('/api/v1'.length)
+        : path;
+    final basePath = _baseUri.path.replaceAll(RegExp(r'/$'), '');
+    final baseUri = basePath.endsWith('/api/v1')
+        ? _baseUri
+        : _baseUri.replace(path: '$basePath/api/v1');
     return _baseUri.replace(
-      path: '${_baseUri.path.replaceAll(RegExp(r'/$'), '')}$path',
+      path: '${baseUri.path.replaceAll(RegExp(r'/$'), '')}$normalizedPath',
     );
   }
 
