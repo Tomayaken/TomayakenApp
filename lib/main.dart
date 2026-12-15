@@ -25,6 +25,7 @@ class MyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final service = registrationService ?? UserRegistrationService();
     return MaterialApp(
       title: '避難所ナビ',
       debugShowCheckedModeBanner: false,
@@ -35,9 +36,16 @@ class MyApp extends StatelessWidget {
       home: SplashScreen(
         nextScreenBuilder: (_) => UserRegistrationScreen(
           userId: userId,
-          registrationService: registrationService ?? UserRegistrationService(),
-          nextScreenBuilder: (_) => const DisasterWatch(
-            child: SurveyPage(nextScreenBuilder: _buildShelterMapScreen),
+          registrationService: service,
+          registeredScreenBuilder: (_, name) => DisasterWatch(
+            child: SurveyPage(
+              nextScreenBuilder: _buildShelterMapScreen,
+              saveAttributes: (attributes) => service.registerUser(
+                userId: userId,
+                name: name,
+                attributes: attributes,
+              ),
+            ),
           ),
         ),
       ),

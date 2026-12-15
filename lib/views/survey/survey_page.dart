@@ -1,24 +1,26 @@
 import 'package:flutter/material.dart';
 
-enum AgeGroup { child, teenager, adult, senior }
-
-enum Gender { male, female, noAnswer }
+enum Gender { male, female, other, unanswered }
 
 enum EvacuationStatus { evacuating, planning, notEvacuating }
 
 enum HealthCondition { healthy, minorIssue, medicalSupportRequired }
 
 class SurveyPage extends StatefulWidget {
-  const SurveyPage({super.key, this.nextScreenBuilder});
+  const SurveyPage({super.key, this.nextScreenBuilder, this.saveAttributes});
 
   final WidgetBuilder? nextScreenBuilder;
+  final Future<void> Function(Map<String, Object>)? saveAttributes;
 
   @override
   State<SurveyPage> createState() => _SurveyPageState();
 }
 
 class _SurveyPageState extends State<SurveyPage> {
-  AgeGroup? _selectedAgeGroup;
+  final _birthMonth = TextEditingController();
+  final _careOther = TextEditingController();
+  bool _noCare = false;
+  bool _saving = false;
   Gender? _selectedGender;
   EvacuationStatus? _selectedEvacuationStatus;
   HealthCondition? _selectedHealthCondition;
@@ -27,7 +29,16 @@ class _SurveyPageState extends State<SurveyPage> {
 
   final Set<String> _selectedCareNeeds = {};
 
-  final List<String> _careNeedOptions = ['高齢者', '乳幼児', '妊婦', '障害者', 'その他'];
+  static const _careNeedOptions = {
+    'mobility': '歩行が困難・車いす',
+    'nursing_care': '介護が必要',
+    'pregnancy': '妊娠中',
+    'food_allergy': '食物アレルギー',
+    'medical': '常用薬・医療機器',
+    'visual': '目が不自由',
+    'hearing': '耳が不自由',
+    'other': 'その他',
+  };
 
   final Set<String> _selectedSupportNeeds = {};
 
@@ -48,14 +59,52 @@ class _SurveyPageState extends State<SurveyPage> {
 
   @override
   void dispose() {
+    _birthMonth.dispose();
+    _careOther.dispose();
     _familyCountController.dispose();
     _remarksController.dispose();
     super.dispose();
   }
 
-  void _submit() {
+  Future<void> _submit() async {
     final nextScreenBuilder = widget.nextScreenBuilder;
-    if (nextScreenBuilder == null) return;
+    if (nextScreenBuilder == null || _saving) return;
+    final birth = _birthMonth.text.trim();
+    final today = DateTime.now();
+    final currentMonth =
+        "${today.year}-${today.month.toString().padLeft(2, '0')}";
+    if (birth.isNotEmpty &&
+        (!RegExp(r'^\d{4}-(0[1-9]|1[0-2])$').hasMatch(birth) ||
+            birth.compareTo('1900-01') < 0 ||
+            birth.compareTo(currentMonth) > 0)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('生まれた年月を西暦4桁-月2桁で入力してください。')),
+      );
+      return;
+    }
+
+    final other = _careOther.text.trim();
+    setState(() => _saving = true);
+    try {
+      await widget.saveAttributes?.call({
+        if (_selectedGender case final gender?) 'gender': gender.name,
+        if (birth.isNotEmpty) 'birthYearMonth': birth,
+        if (_noCare || _selectedCareNeeds.isNotEmpty)
+          'careNeeds': _selectedCareNeeds.toList(),
+        if (_selectedCareNeeds.contains('other') && other.isNotEmpty)
+          'careNeedsOther': other,
+      });
+    } on Exception {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('本人情報を保存できませんでした。もう一度お試しください。')),
+        );
+      }
+      return;
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+    if (!mounted) return;
     Navigator.of(context).pushReplacement<void, void>(
       MaterialPageRoute<void>(builder: nextScreenBuilder),
     );
@@ -73,35 +122,11 @@ class _SurveyPageState extends State<SurveyPage> {
             children: [
               _buildSectionTitle('基本情報'),
 
-              const Text(
-                '年齢区分',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-              ),
-
-              RadioGroup<AgeGroup>(
-                groupValue: _selectedAgeGroup,
-                onChanged: (value) => setState(() {
-                  _selectedAgeGroup = value;
-                }),
-                child: const Column(
-                  children: [
-                    RadioListTile<AgeGroup>(
-                      title: Text('0〜6歳'),
-                      value: AgeGroup.child,
-                    ),
-                    RadioListTile<AgeGroup>(
-                      title: Text('7〜18歳'),
-                      value: AgeGroup.teenager,
-                    ),
-                    RadioListTile<AgeGroup>(
-                      title: Text('19〜64歳'),
-                      value: AgeGroup.adult,
-                    ),
-                    RadioListTile<AgeGroup>(
-                      title: Text('65歳以上'),
-                      value: AgeGroup.senior,
-                    ),
-                  ],
+              TextField(
+                controller: _birthMonth,
+                decoration: const InputDecoration(
+                  labelText: '生まれた年月（任意）',
+                  hintText: '1985-04',
                 ),
               ),
 
@@ -122,14 +147,22 @@ class _SurveyPageState extends State<SurveyPage> {
                     RadioListTile<Gender>(
                       title: Text('男性'),
                       value: Gender.male,
+                      toggleable: true,
                     ),
                     RadioListTile<Gender>(
                       title: Text('女性'),
                       value: Gender.female,
+                      toggleable: true,
+                    ),
+                    RadioListTile<Gender>(
+                      title: Text('その他'),
+                      value: Gender.other,
+                      toggleable: true,
                     ),
                     RadioListTile<Gender>(
                       title: Text('回答しない'),
-                      value: Gender.noAnswer,
+                      toggleable: true,
+                      value: Gender.unanswered,
                     ),
                   ],
                 ),
@@ -195,21 +228,37 @@ class _SurveyPageState extends State<SurveyPage> {
 
               _buildSectionTitle('要配慮者情報'),
 
-              ..._careNeedOptions.map(
-                (option) => CheckboxListTile(
-                  title: Text(option),
-                  value: _selectedCareNeeds.contains(option),
-                  onChanged: (checked) {
-                    setState(() {
-                      if (checked ?? false) {
-                        _selectedCareNeeds.add(option);
-                      } else {
-                        _selectedCareNeeds.remove(option);
-                      }
-                    });
-                  },
-                ),
+              CheckboxListTile(
+                title: const Text('配慮は不要'),
+                value: _noCare,
+                onChanged: (checked) => setState(() {
+                  _noCare = checked == true;
+                  if (_noCare) {
+                    _selectedCareNeeds.clear();
+                    _careOther.clear();
+                  }
+                }),
               ),
+              for (final option in _careNeedOptions.entries)
+                CheckboxListTile(
+                  title: Text(option.value),
+                  value: _selectedCareNeeds.contains(option.key),
+                  onChanged: (checked) => setState(() {
+                    if (checked == true) {
+                      _noCare = false;
+                      _selectedCareNeeds.add(option.key);
+                    } else {
+                      _selectedCareNeeds.remove(option.key);
+                      if (option.key == 'other') _careOther.clear();
+                    }
+                  }),
+                ),
+              if (_selectedCareNeeds.contains('other'))
+                TextField(
+                  controller: _careOther,
+                  maxLength: 100,
+                  decoration: const InputDecoration(labelText: 'その他の配慮'),
+                ),
 
               const SizedBox(height: 24),
 
@@ -274,7 +323,7 @@ class _SurveyPageState extends State<SurveyPage> {
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton(
-                  onPressed: _submit,
+                  onPressed: _saving ? null : _submit,
                   child: const Text('送信'),
                 ),
               ),

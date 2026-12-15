@@ -28,6 +28,7 @@ class UserRegistrationService {
   Future<void> registerUser({
     required String userId,
     required String name,
+    Map<String, Object> attributes = const {},
   }) async {
     final apiBasePath = _baseUri.path.replaceAll(RegExp(r'/$'), '');
     final apiBaseUri = apiBasePath.endsWith('/api/v1')
@@ -46,7 +47,7 @@ class UserRegistrationService {
     final response = await _client.put(
       endpoint,
       headers: headers,
-      body: jsonEncode({'name': name}),
+      body: jsonEncode({...attributes, 'name': name}),
     );
 
     if (response.statusCode == 201) {

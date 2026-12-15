@@ -7,12 +7,14 @@ class UserRegistrationScreen extends StatefulWidget {
     super.key,
     required this.userId,
     required this.registrationService,
-    required this.nextScreenBuilder,
-  });
+    this.nextScreenBuilder,
+    this.registeredScreenBuilder,
+  }) : assert(nextScreenBuilder != null || registeredScreenBuilder != null);
 
   final String userId;
   final UserRegistrationService registrationService;
-  final WidgetBuilder nextScreenBuilder;
+  final WidgetBuilder? nextScreenBuilder;
+  final Widget Function(BuildContext, String)? registeredScreenBuilder;
 
   @override
   State<UserRegistrationScreen> createState() => _UserRegistrationScreenState();
@@ -32,21 +34,28 @@ class _UserRegistrationScreenState extends State<UserRegistrationScreen> {
   Future<void> _submit() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
     setState(() => _isSubmitting = true);
+    final name = _nameController.text.trim();
     try {
       await widget.registrationService.registerUser(
         userId: widget.userId,
-        name: _nameController.text.trim(),
+        name: name,
       );
       if (!mounted) return;
       Navigator.of(context).pushReplacement<void, void>(
-        MaterialPageRoute<void>(builder: widget.nextScreenBuilder),
+        MaterialPageRoute<void>(
+          builder: (context) =>
+              widget.registeredScreenBuilder?.call(context, name) ??
+              widget.nextScreenBuilder!(context),
+        ),
       );
     } on UserRegistrationException catch (error) {
       if (!mounted) return;
       final message = error.code == 'INVALID_REQUEST'
           ? '入力内容を確認してください。'
           : '利用者登録に失敗しました。時間をおいて再度お試しください。';
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(message)));
     } on Exception {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
