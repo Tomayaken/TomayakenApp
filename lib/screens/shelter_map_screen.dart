@@ -11,10 +11,12 @@ class ShelterMapScreen extends StatefulWidget {
     super.key,
     this.shelterService,
     this.locationService,
+    this.openHousehold,
   });
 
   final ShelterService? shelterService;
   final LocationService? locationService;
+  final VoidCallback? openHousehold;
 
   @override
   State<ShelterMapScreen> createState() => _ShelterMapScreenState();
@@ -109,6 +111,12 @@ class _ShelterMapScreenState extends State<ShelterMapScreen> {
       appBar: AppBar(
         title: const Text('避難所マップ'),
         actions: [
+          if (widget.openHousehold != null)
+            IconButton(
+              tooltip: '世帯メンバー',
+              onPressed: widget.openHousehold,
+              icon: const Icon(Icons.group),
+            ),
           PopupMenuButton<bool>(
             tooltip: '地図を切り替え',
             onSelected: (value) => setState(() => _useGsiMap = value),

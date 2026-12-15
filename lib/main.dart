@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'screens/household_screen.dart';
 import 'screens/shelter_map_screen.dart';
 import 'screens/splash_screen.dart';
 import 'screens/user_registration_screen.dart';
@@ -26,6 +27,14 @@ class MyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final service = registrationService ?? UserRegistrationService();
+    void openHousehold(BuildContext context) {
+      Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => HouseholdScreen(service: service, userId: userId),
+        ),
+      );
+    }
+
     return MaterialApp(
       title: '避難所ナビ',
       debugShowCheckedModeBanner: false,
@@ -37,9 +46,11 @@ class MyApp extends StatelessWidget {
         nextScreenBuilder: (_) => UserRegistrationScreen(
           userId: userId,
           registrationService: service,
-          registeredScreenBuilder: (_, name) => DisasterWatch(
+          registeredScreenBuilder: (context, name) => DisasterWatch(
             child: SurveyPage(
-              nextScreenBuilder: _buildShelterMapScreen,
+              openHousehold: () => openHousehold(context),
+              nextScreenBuilder: (context) =>
+                  ShelterMapScreen(openHousehold: () => openHousehold(context)),
               saveAttributes: (attributes) => service.registerUser(
                 userId: userId,
                 name: name,
@@ -51,8 +62,4 @@ class MyApp extends StatelessWidget {
       ),
     );
   }
-}
-
-Widget _buildShelterMapScreen(BuildContext context) {
-  return const ShelterMapScreen();
 }

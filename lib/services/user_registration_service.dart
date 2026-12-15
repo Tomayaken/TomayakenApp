@@ -25,6 +25,46 @@ class UserRegistrationService {
   final DeviceTokenStorage _tokenStorage;
   final Uri _baseUri;
 
+  Future<Map<String, dynamic>> householdRequest(
+    String userId,
+    String method, {
+    String? memberId,
+    Map<String, Object?>? data,
+  }) async {
+    final token = await _tokenStorage.read(userId);
+    if (token == null || token.isEmpty) {
+      throw const HouseholdException('UNAUTHORIZED');
+    }
+    final path = _baseUri.path.replaceAll(RegExp(r'/$'), '');
+    final base = path.endsWith('/api/v1') ? path : '$path/api/v1';
+    final suffix = switch (method) {
+      'GET' => '',
+      'POST' => '/members',
+      _ => '/members/${Uri.encodeComponent(memberId!)}',
+    };
+    final request = http.Request(
+      method,
+      _baseUri.replace(path: '$base/me/household$suffix'),
+    )..headers['Authorization'] = 'Bearer $token';
+    if (data != null) {
+      request.headers['Content-Type'] = 'application/json; charset=utf-8';
+      request.body = jsonEncode(data);
+    }
+    final response = await (() async {
+      return http.Response.fromStream(await _client.send(request));
+    })().timeout(const Duration(seconds: 15));
+    if (response.statusCode == 401) {
+      throw const HouseholdException('UNAUTHORIZED');
+    }
+    final json = jsonDecode(utf8.decode(response.bodyBytes));
+    if (json is! Map<String, dynamic>) throw const FormatException();
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      final error = json['error'];
+      throw HouseholdException(error is Map ? error['code'] as String? : null);
+    }
+    return json;
+  }
+
   Future<void> registerUser({
     required String userId,
     required String name,
@@ -90,6 +130,11 @@ class UserRegistrationService {
       statusCode: response.statusCode,
     );
   }
+}
+
+class HouseholdException implements Exception {
+  const HouseholdException(this.code);
+  final String? code;
 }
 
 class UserRegistrationException implements Exception {

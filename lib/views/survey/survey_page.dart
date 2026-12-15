@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../models/member_attributes.dart';
+
 enum Gender { male, female, other, unanswered }
 
 enum EvacuationStatus { evacuating, planning, notEvacuating }
@@ -7,9 +9,15 @@ enum EvacuationStatus { evacuating, planning, notEvacuating }
 enum HealthCondition { healthy, minorIssue, medicalSupportRequired }
 
 class SurveyPage extends StatefulWidget {
-  const SurveyPage({super.key, this.nextScreenBuilder, this.saveAttributes});
+  const SurveyPage({
+    super.key,
+    this.nextScreenBuilder,
+    this.saveAttributes,
+    this.openHousehold,
+  });
 
   final WidgetBuilder? nextScreenBuilder;
+  final VoidCallback? openHousehold;
   final Future<void> Function(Map<String, Object>)? saveAttributes;
 
   @override
@@ -28,17 +36,6 @@ class _SurveyPageState extends State<SurveyPage> {
   int _familyCount = 1;
 
   final Set<String> _selectedCareNeeds = {};
-
-  static const _careNeedOptions = {
-    'mobility': '歩行が困難・車いす',
-    'nursing_care': '介護が必要',
-    'pregnancy': '妊娠中',
-    'food_allergy': '食物アレルギー',
-    'medical': '常用薬・医療機器',
-    'visual': '目が不自由',
-    'hearing': '耳が不自由',
-    'other': 'その他',
-  };
 
   final Set<String> _selectedSupportNeeds = {};
 
@@ -70,13 +67,7 @@ class _SurveyPageState extends State<SurveyPage> {
     final nextScreenBuilder = widget.nextScreenBuilder;
     if (nextScreenBuilder == null || _saving) return;
     final birth = _birthMonth.text.trim();
-    final today = DateTime.now();
-    final currentMonth =
-        "${today.year}-${today.month.toString().padLeft(2, '0')}";
-    if (birth.isNotEmpty &&
-        (!RegExp(r'^\d{4}-(0[1-9]|1[0-2])$').hasMatch(birth) ||
-            birth.compareTo('1900-01') < 0 ||
-            birth.compareTo(currentMonth) > 0)) {
+    if (!validBirthMonth(birth)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('生まれた年月を西暦4桁-月2桁で入力してください。')),
       );
@@ -113,7 +104,17 @@ class _SurveyPageState extends State<SurveyPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('初回アンケート')),
+      appBar: AppBar(
+        title: const Text('初回アンケート'),
+        actions: [
+          if (widget.openHousehold != null)
+            IconButton(
+              tooltip: '世帯メンバー',
+              onPressed: widget.openHousehold,
+              icon: const Icon(Icons.group),
+            ),
+        ],
+      ),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(16),
@@ -239,7 +240,7 @@ class _SurveyPageState extends State<SurveyPage> {
                   }
                 }),
               ),
-              for (final option in _careNeedOptions.entries)
+              for (final option in careNeedOptions.entries)
                 CheckboxListTile(
                   title: Text(option.value),
                   value: _selectedCareNeeds.contains(option.key),
