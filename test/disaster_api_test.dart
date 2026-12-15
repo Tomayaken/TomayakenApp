@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:tomayaken_app/services/api_config.dart';
+import 'package:tomayaken_app/services/api_exception.dart';
 import 'package:tomayaken_app/services/disaster_api.dart';
 
 void main() {
@@ -83,10 +85,28 @@ void main() {
   test('サーバーエラーは状態を返さず例外にする', () async {
     final api = DisasterApi(
       baseUrl: 'https://example.test',
-      client: MockClient((_) async => http.Response('error', 500)),
+      client: MockClient(
+        (_) async => http.Response(
+          jsonEncode({
+            'error': {'code': 'FORBIDDEN', 'message': 'Do not show this'},
+          }),
+          403,
+        ),
+      ),
     );
     addTearDown(api.close);
-    await expectLater(api.active(), throwsA(isA<http.ClientException>()));
+    await expectLater(
+      api.active(),
+      throwsA(
+        isA<ApiException>()
+            .having((error) => error.code, 'code', 'FORBIDDEN')
+            .having(
+              (error) => error.userMessage,
+              'userMessage',
+              contains('権限'),
+            ),
+      ),
+    );
   });
 
   test('接続先未設定時は通信しない', () async {
@@ -97,6 +117,6 @@ void main() {
       }),
     );
     addTearDown(api.close);
-    await expectLater(api.active(), throwsStateError);
+    await expectLater(api.active(), throwsA(isA<ApiConfigurationException>()));
   });
 }

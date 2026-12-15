@@ -173,7 +173,7 @@ void main() {
   testWidgets('通信失敗を案内し再取得できる', (tester) async {
     response = http.Response('unavailable', 503);
     await open(tester);
-    expect(find.textContaining('避難所情報を取得できませんでした'), findsOneWidget);
+    expect(find.textContaining('処理に失敗しました'), findsOneWidget);
     response = http.Response('{"items":[]}', 200);
     await tester.tap(find.text('再取得'));
     await tester.pumpAndSettle();

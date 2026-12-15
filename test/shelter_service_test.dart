@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:tomayaken_app/services/api_config.dart';
+import 'package:tomayaken_app/services/api_exception.dart';
 import 'package:tomayaken_app/services/shelter_service.dart';
 
 void main() {
@@ -10,6 +12,7 @@ void main() {
     final client = MockClient((request) async {
       expect(request.method, 'GET');
       expect(request.url.path, '/api/v1/shelters');
+      expect(request.headers.containsKey('authorization'), isFalse);
       return http.Response.bytes(
         utf8.encode(
           jsonEncode({
@@ -96,5 +99,52 @@ void main() {
     ).fetchShelter('shelter-1');
 
     expect(shelter.address, '東京都千代田区');
+  });
+
+  test('接続先未設定時は通信しない', () async {
+    var requests = 0;
+    final service = ShelterService(
+      client: MockClient((_) async {
+        requests++;
+        return http.Response('{}', 200);
+      }),
+      apiConfig: const ApiConfig(baseUrl: ''),
+    );
+
+    await expectLater(
+      service.fetchShelters(),
+      throwsA(isA<ApiConfigurationException>()),
+    );
+    expect(requests, 0);
+  });
+
+  test('エラーコードから共通の利用者向け文言を返す', () async {
+    final service = ShelterService(
+      client: MockClient(
+        (_) async => http.Response(
+          jsonEncode({
+            'error': {
+              'code': 'SHELTER_NOT_FOUND',
+              'message': 'Do not show this',
+            },
+          }),
+          404,
+        ),
+      ),
+      baseUri: Uri.parse('https://example.com'),
+    );
+
+    await expectLater(
+      service.fetchShelter('missing'),
+      throwsA(
+        isA<ApiException>()
+            .having((error) => error.code, 'code', 'SHELTER_NOT_FOUND')
+            .having(
+              (error) => error.userMessage,
+              'userMessage',
+              '避難所情報が見つかりません。',
+            ),
+      ),
+    );
   });
 }

@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../models/shelter.dart';
+import '../../services/api_config.dart';
+import '../../services/api_exception.dart';
 import '../../services/current_location_service.dart';
 import '../../services/shelter_api.dart';
 import 'shelter_arrival_page.dart';
@@ -97,7 +99,13 @@ class _NearbySheltersPageState extends State<NearbySheltersPage> {
           ),
         );
       }
-    } catch (_) {
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() => _error = error.userMessage);
+    } on ApiConfigurationException catch (error) {
+      if (!mounted) return;
+      setState(() => _error = error.toString());
+    } on Exception {
       if (!mounted) return;
       setState(() {
         _error = '避難所情報を取得できませんでした。\n時間をおいて、もう一度お試しください。';

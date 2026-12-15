@@ -2,28 +2,23 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import 'api_config.dart';
+import 'api_exception.dart';
 import 'device_token_storage.dart';
 
 class UserRegistrationService {
   UserRegistrationService({
     http.Client? client,
     Uri? baseUri,
+    ApiConfig? apiConfig,
     DeviceTokenStorage tokenStorage = const SecureDeviceTokenStorage(),
   }) : _client = client ?? http.Client(),
        _tokenStorage = tokenStorage,
-       _baseUri =
-           baseUri ??
-           Uri.parse(
-             const String.fromEnvironment(
-               'API_BASE_URL',
-               defaultValue:
-                   'https://tomayaken-backend-staging.fuyu28.workers.dev/api/v1',
-             ),
-           );
+       _apiConfig = apiConfig ?? ApiConfig(baseUrl: baseUri?.toString());
 
   final http.Client _client;
   final DeviceTokenStorage _tokenStorage;
-  final Uri _baseUri;
+  final ApiConfig _apiConfig;
 
   Future<Map<String, dynamic>> householdRequest(
     String userId,
@@ -74,11 +69,9 @@ class UserRegistrationService {
     if (token == null || token.isEmpty) {
       throw const HouseholdException('UNAUTHORIZED');
     }
-    final path = _baseUri.path.replaceAll(RegExp(r'/$'), '');
-    final base = path.endsWith('/api/v1') ? path : '$path/api/v1';
     final request = http.Request(
       method,
-      _baseUri.replace(path: '$base$endpoint'),
+      _apiConfig.endpoint(endpoint),
     )..headers['Authorization'] = 'Bearer $token';
     if (data != null) {
       request.headers['Content-Type'] = 'application/json; charset=utf-8';
@@ -104,84 +97,42 @@ class UserRegistrationService {
     required String name,
     Map<String, Object> attributes = const {},
   }) async {
-    final apiBasePath = _baseUri.path.replaceAll(RegExp(r'/$'), '');
-    final apiBaseUri = apiBasePath.endsWith('/api/v1')
-        ? _baseUri
-        : _baseUri.replace(path: '$apiBasePath/api/v1');
-    final endpoint = _baseUri.replace(
-      path: '${apiBaseUri.path.replaceAll(RegExp(r'/$'), '')}/users/$userId',
-    );
-
-    final headers = <String, String>{'Content-Type': 'application/json'};
     final deviceToken = await _tokenStorage.read(userId);
+    final headers = <String, String>{'Content-Type': 'application/json'};
     if (deviceToken != null) {
       headers['Authorization'] = 'Bearer $deviceToken';
     }
-
     final response = await _client.put(
-      endpoint,
+      _apiConfig.endpoint('/users/$userId'),
       headers: headers,
       body: jsonEncode({...attributes, 'name': name}),
     );
 
     if (response.statusCode == 201) {
-      final body = jsonDecode(response.body);
+      dynamic body;
+      try {
+        body = jsonDecode(utf8.decode(response.bodyBytes));
+      } on FormatException {
+        throw const ApiException(statusCode: 201, code: 'INVALID_RESPONSE');
+      }
       if (body is! Map<String, dynamic> ||
           body['deviceToken'] is! String ||
           (body['deviceToken'] as String).isEmpty) {
-        throw const UserRegistrationException(
-          code: 'INVALID_RESPONSE',
-          message: '登録情報を保存できませんでした。もう一度お試しください。',
-          statusCode: 201,
-        );
+        throw const ApiException(statusCode: 201, code: 'INVALID_RESPONSE');
       }
       await _tokenStorage.write(userId, body['deviceToken'] as String);
       return;
     }
 
     if (response.statusCode == 200 && deviceToken != null) return;
-
-    String? errorCode;
-    String? errorMessage;
-    try {
-      final body = jsonDecode(response.body);
-      if (body is Map<String, dynamic>) {
-        final error = body['error'];
-        if (error is Map<String, dynamic>) {
-          final code = error['code'];
-          final message = error['message'];
-          if (code is String) errorCode = code;
-          if (message is String) errorMessage = message;
-        }
-      }
-    } on FormatException {
-      // Fall back to the HTTP status when the server response is not JSON.
+    if (response.statusCode == 200) {
+      throw const ApiException(statusCode: 200, code: 'INVALID_RESPONSE');
     }
-    throw UserRegistrationException(
-      code:
-          errorCode ?? (response.statusCode == 200 ? 'INVALID_RESPONSE' : null),
-      message: errorMessage ?? '利用者登録に失敗しました。',
-      statusCode: response.statusCode,
-    );
+
+    throw ApiException.fromResponse(response);
   }
 }
-
 class HouseholdException implements Exception {
   const HouseholdException(this.code);
   final String? code;
-}
-
-class UserRegistrationException implements Exception {
-  const UserRegistrationException({
-    required this.code,
-    required this.message,
-    required this.statusCode,
-  });
-
-  final String? code;
-  final String message;
-  final int statusCode;
-
-  @override
-  String toString() => code == null ? message : '$code: $message';
 }

@@ -3,25 +3,19 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../models/shelter.dart';
+import 'api_config.dart';
+import 'api_exception.dart';
 
 class ShelterService {
-  ShelterService({http.Client? client, Uri? baseUri})
+  ShelterService({http.Client? client, Uri? baseUri, ApiConfig? apiConfig})
     : _client = client ?? http.Client(),
-      _baseUri =
-          baseUri ??
-          Uri.parse(
-            const String.fromEnvironment(
-              'API_BASE_URL',
-              defaultValue:
-                  'https://tomayaken-backend-staging.fuyu28.workers.dev/api/v1',
-            ),
-          );
+      _apiConfig = apiConfig ?? ApiConfig(baseUrl: baseUri?.toString());
 
   final http.Client _client;
-  final Uri _baseUri;
+  final ApiConfig _apiConfig;
 
   Future<List<Shelter>> fetchShelters() async {
-    final response = await _client.get(_endpoint('/api/v1/shelters'));
+    final response = await _client.get(_apiConfig.endpoint('/shelters'));
     _ensureSuccess(response);
     final decoded = jsonDecode(response.body);
     final items = decoded is List
@@ -42,7 +36,7 @@ class ShelterService {
 
   Future<Shelter> fetchShelter(String shelterId) async {
     final response = await _client.get(
-      _endpoint('/api/v1/shelters/$shelterId'),
+      _apiConfig.endpoint('/shelters/$shelterId'),
     );
     _ensureSuccess(response);
     final decoded = jsonDecode(response.body);
@@ -56,24 +50,9 @@ class ShelterService {
     );
   }
 
-  Uri _endpoint(String path) {
-    final normalizedPath = path.startsWith('/api/v1/')
-        ? path.substring('/api/v1'.length)
-        : path;
-    final basePath = _baseUri.path.replaceAll(RegExp(r'/$'), '');
-    final baseUri = basePath.endsWith('/api/v1')
-        ? _baseUri
-        : _baseUri.replace(path: '$basePath/api/v1');
-    return _baseUri.replace(
-      path: '${baseUri.path.replaceAll(RegExp(r'/$'), '')}$normalizedPath',
-    );
-  }
-
   void _ensureSuccess(http.Response response) {
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw ShelterServiceException(
-        '避難所情報の取得に失敗しました。（HTTP ${response.statusCode}）',
-      );
+      throw ApiException.fromResponse(response);
     }
   }
 }

@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../models/active_disaster.dart';
+import '../../services/api_config.dart';
 import '../../services/disaster_api.dart';
+import '../../services/api_exception.dart';
 import '../shelters/nearby_shelters_page.dart';
 
 /// 災害状態を確認する。ボタンで一覧を開いたときに位置情報を取得する。
@@ -37,6 +39,7 @@ class _DisasterWatchState extends State<DisasterWatch>
   bool _checkedOnce = false;
   bool _foreground = true;
   int _generation = 0;
+  String? _errorMessage;
 
   @override
   void initState() {
@@ -85,15 +88,31 @@ class _DisasterWatchState extends State<DisasterWatch>
         _active = disaster;
         _failed = false;
         _checkedOnce = true;
+        _errorMessage = null;
       });
       if (disaster == null || previousDisasterId != disaster.id) {
         // 終了・切り替え時は古い一覧を閉じる。新しい一覧はボタンで開く。
         _closeShelters();
       }
-    } catch (_) {
+    } on ApiException catch (error) {
+      if (!mounted || !_foreground || generation != _generation) return;
+      setState(() {
+        _failed = true;
+        _errorMessage = error.userMessage;
+      });
+    } on ApiConfigurationException catch (error) {
+      if (!mounted || !_foreground || generation != _generation) return;
+      setState(() {
+        _failed = true;
+        _errorMessage = error.toString();
+      });
+    } on Exception {
       if (!mounted || !_foreground || generation != _generation) return;
       // 通信失敗を「災害開始」や「災害終了」とみなさない。
-      setState(() => _failed = true);
+      setState(() {
+        _failed = true;
+        _errorMessage = '災害情報を確認できません。通信状態をご確認ください。';
+      });
     } finally {
       if (mounted && _foreground && generation == _generation) {
         setState(() => _checking = false);
@@ -132,7 +151,7 @@ class _DisasterWatchState extends State<DisasterWatch>
   @override
   Widget build(BuildContext context) {
     final message = _failed
-        ? '災害情報を確認できません。通信状態をご確認ください。'
+        ? _errorMessage ?? '災害情報を確認できません。通信状態をご確認ください。'
         : _active != null
         ? '災害対応中：${_active!.name}'
         : _checkedOnce

@@ -3,8 +3,13 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:tomayaken_app/services/api_config.dart';
+import 'package:tomayaken_app/services/api_exception.dart';
 import 'package:tomayaken_app/services/device_token_storage.dart';
+import 'package:tomayaken_app/services/user_identity_service.dart';
 import 'package:tomayaken_app/services/user_registration_service.dart';
+import 'package:tomayaken_app/services/user_session.dart';
 
 class _MemoryDeviceTokenStorage implements DeviceTokenStorage {
   final Map<String, String> tokens = {};
@@ -42,6 +47,7 @@ void main() {
       'https://example.com/api/v1/users/4e2c6e7c-5f6e-4e29-9be5-0a0c2d6e8c11',
     );
     expect(request.headers['content-type'], 'application/json');
+    expect(request.headers.containsKey('authorization'), isFalse);
     expect(jsonDecode(request.body), {'name': '山田太郎'});
     expect(
       tokenStorage.tokens['4e2c6e7c-5f6e-4e29-9be5-0a0c2d6e8c11'],
@@ -50,12 +56,21 @@ void main() {
   });
 
   test('登録済みユーザーは保存した端末トークンで名前を更新する', () async {
+    SharedPreferences.setMockInitialValues({'user_id': 'user-id'});
     final tokenStorage = _MemoryDeviceTokenStorage()
       ..tokens['user-id'] = 'saved-token';
-    final client = MockClient((request) async {
-      expect(request.headers['authorization'], 'Bearer saved-token');
-      return http.Response('', 200);
-    });
+    final identityService = UserIdentityService(
+      preferences: await SharedPreferences.getInstance(),
+      tokenStorage: tokenStorage,
+    );
+    final session = await UserSession.load(identityService);
+    final client = session.client(
+      inner: MockClient((request) async {
+        expect(request.headers['authorization'], 'Bearer saved-token');
+        return http.Response('', 200);
+      }),
+    );
+    addTearDown(client.close);
 
     await UserRegistrationService(
       client: client,
@@ -92,9 +107,13 @@ void main() {
         tokenStorage: _MemoryDeviceTokenStorage(),
       ).registerUser(userId: 'user-id', name: '名前'),
       throwsA(
-        isA<UserRegistrationException>()
+        isA<ApiException>()
             .having((error) => error.code, 'code', 'INVALID_REQUEST')
-            .having((error) => error.message, 'message', 'Invalid request.'),
+            .having(
+              (error) => error.userMessage,
+              'userMessage',
+              '入力内容を確認してください。',
+            ),
       ),
     );
   });
@@ -118,5 +137,23 @@ void main() {
       request.url.toString(),
       'https://tomayaken-backend-staging.fuyu28.workers.dev/api/v1/users/user-id',
     );
+  });
+
+  test('接続先未設定時は登録リクエストを送信しない', () async {
+    var requests = 0;
+    final service = UserRegistrationService(
+      client: MockClient((_) async {
+        requests++;
+        return http.Response('{}', 201);
+      }),
+      apiConfig: const ApiConfig(baseUrl: ''),
+      tokenStorage: _MemoryDeviceTokenStorage(),
+    );
+
+    await expectLater(
+      service.registerUser(userId: 'user-id', name: '名前'),
+      throwsA(isA<ApiConfigurationException>()),
+    );
+    expect(requests, 0);
   });
 }
