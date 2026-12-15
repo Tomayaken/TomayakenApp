@@ -4,6 +4,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../models/shelter.dart';
+import '../services/api_exception.dart';
 import '../services/shelter_service.dart';
 
 class ShelterMapScreen extends StatefulWidget {
@@ -68,9 +69,12 @@ class _ShelterMapScreenState extends State<ShelterMapScreen> {
       if (!mounted) return;
       setState(() {
         _isLoading = false;
+        final message = error is ApiException
+            ? error.userMessage
+            : error.toString();
         _errorMessage = locationError == null
-            ? error.toString()
-            : '$locationError\n${error.toString()}';
+            ? message
+            : '$locationError\n$message';
       });
     }
   }
@@ -91,7 +95,9 @@ class _ShelterMapScreenState extends State<ShelterMapScreen> {
       if (!mounted) return;
       setState(() {
         _isLoadingDetails = false;
-        _errorMessage = error.toString();
+        _errorMessage = error is ApiException
+            ? error.userMessage
+            : error.toString();
       });
     }
   }

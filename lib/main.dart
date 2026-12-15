@@ -70,7 +70,8 @@ class _MyAppState extends State<MyApp> {
     return UserRegistrationScreen(
       userId: session?.userId ?? widget.userId,
       registrationService:
-          widget.registrationService ?? UserRegistrationService(),
+          widget.registrationService ??
+          UserRegistrationService(client: session?.client()),
       nextScreenBuilder: (_) {
         // 登録が成功したときだけ、この画面に進む
         session?.markRegistered();

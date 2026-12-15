@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../services/api_config.dart';
+import '../services/api_exception.dart';
 import '../services/user_registration_service.dart';
 
 class UserRegistrationScreen extends StatefulWidget {
@@ -41,12 +43,16 @@ class _UserRegistrationScreenState extends State<UserRegistrationScreen> {
       Navigator.of(context).pushReplacement<void, void>(
         MaterialPageRoute<void>(builder: widget.nextScreenBuilder),
       );
-    } on UserRegistrationException catch (error) {
+    } on ApiException catch (error) {
       if (!mounted) return;
-      final message = error.code == 'INVALID_REQUEST'
-          ? '入力内容を確認してください。'
-          : '利用者登録に失敗しました。時間をおいて再度お試しください。';
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(error.userMessage)));
+    } on ApiConfigurationException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(error.toString())));
     } on Exception {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(

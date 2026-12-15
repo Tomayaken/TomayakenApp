@@ -1,24 +1,26 @@
+import 'dart:async';
+
 import 'package:http/http.dart' as http;
 
 /// 利用者APIを呼ぶための HTTP クライアント。
 ///
-/// すべてのリクエストに端末トークンを `Authorization: Bearer <token>` で付ける。
+/// 利用者APIのリクエストに端末トークンを `Authorization: Bearer <token>` で付ける。
 /// サーバーが 401 を返したら、トークンが使えなくなったとして [onUnauthorized] を呼ぶ
 /// （DB の作り直しなど。新しい利用者IDで登録し直す）。
 ///
 /// 利用者APIを呼ぶサービス（チェックイン、世帯など）は、`http.Client` として
-/// これを受け取る。トークンの付け方を各サービスに書かない。
+/// これを受け取る。公開APIには通常の HTTP クライアントを使う。
 class AuthenticatedClient extends http.BaseClient {
   AuthenticatedClient({
     required Future<String?> Function() tokenProvider,
-    required void Function() onUnauthorized,
+    required FutureOr<void> Function() onUnauthorized,
     http.Client? inner,
   }) : _tokenProvider = tokenProvider,
        _onUnauthorized = onUnauthorized,
        _inner = inner ?? http.Client();
 
   final Future<String?> Function() _tokenProvider;
-  final void Function() _onUnauthorized;
+  final FutureOr<void> Function() _onUnauthorized;
   final http.Client _inner;
 
   @override
@@ -30,7 +32,7 @@ class AuthenticatedClient extends http.BaseClient {
     final response = await _inner.send(request);
     // トークンを付けたのに 401 なら、そのトークンはもう使えない
     if (response.statusCode == 401 && token != null) {
-      _onUnauthorized();
+      await _onUnauthorized();
     }
     return response;
   }
