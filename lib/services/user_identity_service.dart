@@ -26,6 +26,21 @@ class UserIdentityService {
       }
     }
 
+    return resetUserId();
+  }
+
+  /// 保存している利用者IDの端末トークン。登録していなければ null。
+  Future<String?> currentToken() async {
+    final userId = _preferences.getString(_userIdKey);
+    if (userId == null || userId.isEmpty) return null;
+    return _tokenStorage.read(userId);
+  }
+
+  /// 新しい利用者IDを作って保存する。
+  ///
+  /// 端末トークンが使えなくなったとき（サーバーで 401 が返ったとき）に呼び、
+  /// 新しいIDで登録し直す。前のIDの端末トークンは使わなくなるだけで、消さない。
+  Future<String> resetUserId() async {
     final userId = _uuid.v4();
     final saved = await _preferences.setString(_userIdKey, userId);
     if (!saved) {

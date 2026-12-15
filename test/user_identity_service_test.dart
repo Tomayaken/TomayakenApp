@@ -41,6 +41,34 @@ void main() {
     expect(preferences.getString('user_id'), firstId);
   });
 
+  test('currentToken は保存したIDの端末トークンを返す', () async {
+    SharedPreferences.setMockInitialValues({'user_id': 'saved-user'});
+    final tokenStorage = _MemoryDeviceTokenStorage()
+      ..tokens['saved-user'] = 'saved-token';
+    final service = UserIdentityService(
+      preferences: await SharedPreferences.getInstance(),
+      tokenStorage: tokenStorage,
+    );
+
+    expect(await service.currentToken(), 'saved-token');
+  });
+
+  test('resetUserId は新しいIDを保存し、前のIDのトークンは使わなくなる', () async {
+    SharedPreferences.setMockInitialValues({'user_id': 'saved-user'});
+    final preferences = await SharedPreferences.getInstance();
+    final service = UserIdentityService(
+      preferences: preferences,
+      tokenStorage: _MemoryDeviceTokenStorage()
+        ..tokens['saved-user'] = 'saved-token',
+    );
+
+    final newId = await service.resetUserId();
+
+    expect(newId, isNot('saved-user'));
+    expect(preferences.getString('user_id'), newId);
+    expect(await service.currentToken(), isNull);
+  });
+
   test('登録トークンを失った保存済みIDは新しいIDへ切り替える', () async {
     SharedPreferences.setMockInitialValues({'user_id': 'old-user-id'});
     final preferences = await SharedPreferences.getInstance();
