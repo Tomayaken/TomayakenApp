@@ -58,7 +58,10 @@ class _HouseholdScreenState extends State<HouseholdScreen> {
   Future<void> _edit([Map<String, dynamic>? member]) async {
     final data = await showDialog<Map<String, Object?>>(
       context: context,
-      builder: (_) => _MemberForm(member: member),
+      builder: (_) => _MemberForm(
+        member: member,
+        canEditName: member?['id'] != widget.userId,
+      ),
     );
     if (!mounted || data == null || _busy) return;
     await _run(() async {
@@ -128,9 +131,7 @@ class _HouseholdScreenState extends State<HouseholdScreen> {
           ListTile(
             title: Text(member['name'] as String),
             subtitle: Text(member['id'] == widget.userId ? '本人' : '世帯メンバー'),
-            onTap: _busy || member['id'] == widget.userId
-                ? null
-                : () => _edit(member),
+            onTap: _busy ? null : () => _edit(member),
             trailing:
                 member['hasDevice'] == false && member['id'] != widget.userId
                 ? IconButton(
@@ -138,7 +139,7 @@ class _HouseholdScreenState extends State<HouseholdScreen> {
                     onPressed: _busy ? null : () => _remove(member),
                     icon: const Icon(Icons.person_remove),
                   )
-                : null,
+                : const Icon(Icons.chevron_right),
           ),
       ],
     ),
@@ -151,8 +152,9 @@ class _HouseholdScreenState extends State<HouseholdScreen> {
 }
 
 class _MemberForm extends StatefulWidget {
-  const _MemberForm({this.member});
+  const _MemberForm({this.member, required this.canEditName});
   final Map<String, dynamic>? member;
+  final bool canEditName;
 
   @override
   State<_MemberForm> createState() => _MemberFormState();
@@ -187,7 +189,7 @@ class _MemberFormState extends State<_MemberForm> {
     if (!_form.currentState!.validate()) return;
     final editing = widget.member != null;
     Navigator.pop(context, <String, Object?>{
-      'name': _name.text.trim(),
+      if (widget.canEditName) 'name': _name.text.trim(),
       if (editing || _gender.isNotEmpty)
         'gender': _gender.isEmpty ? null : _gender,
       if (editing || _birth.text.trim().isNotEmpty)
@@ -215,6 +217,7 @@ class _MemberFormState extends State<_MemberForm> {
         children: [
           TextFormField(
             controller: _name,
+            readOnly: !widget.canEditName,
             maxLength: 100,
             decoration: const InputDecoration(labelText: '名前'),
             validator: (value) => value!.trim().isEmpty ? '名前を入力してください' : null,
