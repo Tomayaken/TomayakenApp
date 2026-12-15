@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'screens/household_screen.dart';
 import 'screens/shelter_map_screen.dart';
 import 'screens/splash_screen.dart';
 import 'screens/user_registration_screen.dart';
@@ -8,6 +9,8 @@ import 'services/user_identity_service.dart';
 import 'services/user_registration_service.dart';
 import 'services/user_session.dart';
 import 'views/disasters/disaster_watch.dart';
+import 'views/shelters/nearby_shelters_page.dart';
+import 'views/shelters/shelter_arrival_page.dart';
 import 'views/survey/survey_page.dart';
 
 Future<void> main() async {
@@ -72,11 +75,56 @@ class _MyAppState extends State<MyApp> {
       registrationService:
           widget.registrationService ??
           UserRegistrationService(client: session?.client()),
+      registeredScreenBuilder: (context, name) {
+        session?.markRegistered();
+        return _buildAfterRegistration(context, name: name);
+      },
       nextScreenBuilder: (_) {
-        // 登録が成功したときだけ、この画面に進む
         session?.markRegistered();
         return _buildAfterRegistration(context);
       },
+    );
+  }
+
+  Widget _buildAfterRegistration(BuildContext context, {String? name}) {
+    final service =
+        widget.registrationService ??
+        UserRegistrationService(client: widget.session?.client());
+    final userId = widget.session?.userId ?? widget.userId;
+
+    Widget watchDisaster(Widget child) => DisasterWatch(
+      child: child,
+      shelterBuilder: (_, _) => NearbySheltersPage(
+        arrivalBuilder: (shelter) => ShelterArrivalPage(
+          shelter: shelter,
+          registrationService: service,
+          userId: userId,
+        ),
+      ),
+    );
+
+    void openHousehold() {
+      Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => HouseholdScreen(service: service, userId: userId),
+        ),
+      );
+    }
+
+    return watchDisaster(
+      SurveyPage(
+        openHousehold: openHousehold,
+        nextScreenBuilder: (context) => watchDisaster(
+          ShelterMapScreen(openHousehold: openHousehold),
+        ),
+        saveAttributes: name == null
+            ? null
+            : (attributes) => service.registerUser(
+                userId: userId,
+                name: name,
+                attributes: attributes,
+              ),
+      ),
     );
   }
 
@@ -93,22 +141,10 @@ class _MyAppState extends State<MyApp> {
         scaffoldBackgroundColor: const Color(0xFFF4F6F9),
       ),
       home: SplashScreen(
-        // 登録済みなら利用者登録だけを飛ばし、登録した直後と同じ画面に進む
         nextScreenBuilder: registered
             ? _buildAfterRegistration
             : _buildRegistration,
       ),
     );
   }
-}
-
-/// 利用者登録のあとの画面。アンケートを表示しながら災害を監視する。
-Widget _buildAfterRegistration(BuildContext context) {
-  return const DisasterWatch(
-    child: SurveyPage(nextScreenBuilder: _buildShelterMapScreen),
-  );
-}
-
-Widget _buildShelterMapScreen(BuildContext context) {
-  return const ShelterMapScreen();
 }
