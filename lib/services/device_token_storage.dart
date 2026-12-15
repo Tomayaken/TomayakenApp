@@ -4,8 +4,6 @@ abstract interface class DeviceTokenStorage {
   Future<String?> read(String userId);
 
   Future<void> write(String userId, String token);
-
-  Future<void> delete(String userId);
 }
 
 class SecureDeviceTokenStorage implements DeviceTokenStorage {
@@ -24,7 +22,4 @@ class SecureDeviceTokenStorage implements DeviceTokenStorage {
   Future<void> write(String userId, String token) {
     return _storage.write(key: _key(userId), value: token);
   }
-
-  @override
-  Future<void> delete(String userId) => _storage.delete(key: _key(userId));
 }

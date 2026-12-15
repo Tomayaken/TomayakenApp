@@ -1,19 +1,16 @@
 import 'package:flutter/material.dart';
 
-import '../services/user_identity_service.dart';
 import '../services/user_registration_service.dart';
 
 class UserRegistrationScreen extends StatefulWidget {
   const UserRegistrationScreen({
     super.key,
     required this.userId,
-    required this.identityService,
     required this.registrationService,
     required this.nextScreenBuilder,
   });
 
   final String userId;
-  final UserIdentityService identityService;
   final UserRegistrationService registrationService;
   final WidgetBuilder nextScreenBuilder;
 
@@ -25,13 +22,6 @@ class _UserRegistrationScreenState extends State<UserRegistrationScreen> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
   bool _isSubmitting = false;
-  late String _userId;
-
-  @override
-  void initState() {
-    super.initState();
-    _userId = widget.userId;
-  }
 
   @override
   void dispose() {
@@ -44,7 +34,7 @@ class _UserRegistrationScreenState extends State<UserRegistrationScreen> {
     setState(() => _isSubmitting = true);
     try {
       await widget.registrationService.registerUser(
-        userId: _userId,
+        userId: widget.userId,
         name: _nameController.text.trim(),
       );
       if (!mounted) return;
@@ -53,40 +43,10 @@ class _UserRegistrationScreenState extends State<UserRegistrationScreen> {
       );
     } on UserRegistrationException catch (error) {
       if (!mounted) return;
-      if (error.statusCode == 401) {
-        late final String newUserId;
-        try {
-          newUserId = await widget.identityService.getOrCreateUserId();
-        } on Exception {
-          if (!mounted) return;
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('利用者情報を安全に更新できませんでした。時間をおいて再度お試しください。'),
-            ),
-          );
-          return;
-        }
-        if (!mounted) return;
-        setState(() {
-          _userId = newUserId;
-          _nameController.clear();
-        });
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('認証情報が無効になりました。新しい利用者IDで登録をやり直してください。')),
-        );
-        return;
-      }
       final message = error.code == 'INVALID_REQUEST'
           ? '入力内容を確認してください。'
           : '利用者登録に失敗しました。時間をおいて再度お試しください。';
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(message)));
-    } on UserIdentityException {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('認証情報を安全に削除できませんでした。再度お試しください。')),
-      );
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
     } on Exception {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(

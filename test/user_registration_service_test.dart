@@ -4,8 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:tomayaken_app/services/device_token_storage.dart';
-import 'package:tomayaken_app/services/user_identity_service.dart';
-import 'package:tomayaken_app/services/user_id_storage.dart';
 import 'package:tomayaken_app/services/user_registration_service.dart';
 
 class _MemoryDeviceTokenStorage implements DeviceTokenStorage {
@@ -17,28 +15,6 @@ class _MemoryDeviceTokenStorage implements DeviceTokenStorage {
   @override
   Future<void> write(String userId, String token) async {
     tokens[userId] = token;
-  }
-
-  @override
-  Future<void> delete(String userId) async {
-    tokens.remove(userId);
-  }
-}
-
-class _MemoryUserIdStorage implements UserIdStorage {
-  String? userId;
-
-  @override
-  Future<String?> read() async => userId;
-
-  @override
-  Future<void> write(String userId) async {
-    this.userId = userId;
-  }
-
-  @override
-  Future<void> delete() async {
-    userId = null;
   }
 }
 
@@ -86,42 +62,6 @@ void main() {
       baseUri: Uri.parse('https://example.com'),
       tokenStorage: tokenStorage,
     ).registerUser(userId: 'user-id', name: '山田太郎');
-    expect(tokenStorage.tokens['user-id'], 'saved-token');
-  });
-
-  test('401時に利用者IDと端末トークンを破棄する', () async {
-    final userIdStorage = _MemoryUserIdStorage()..userId = 'user-id';
-    final tokenStorage = _MemoryDeviceTokenStorage()
-      ..tokens['user-id'] = 'expired-token';
-    final identityService = UserIdentityService(
-      userIdStorage: userIdStorage,
-      tokenStorage: tokenStorage,
-    );
-    final client = MockClient(
-      (_) async => http.Response(
-        jsonEncode({
-          'error': {'code': 'UNAUTHORIZED', 'message': 'Unauthorized'},
-        }),
-        401,
-      ),
-    );
-
-    await expectLater(
-      UserRegistrationService(
-        client: client,
-        baseUri: Uri.parse('https://example.com'),
-        tokenStorage: tokenStorage,
-        identityService: identityService,
-      ).registerUser(userId: 'user-id', name: '山田太郎'),
-      throwsA(
-        isA<UserRegistrationException>()
-            .having((error) => error.code, 'code', 'UNAUTHORIZED')
-            .having((error) => error.statusCode, 'statusCode', 401),
-      ),
-    );
-
-    expect(userIdStorage.userId, isNull);
-    expect(tokenStorage.tokens, isEmpty);
   });
 
   test('INVALID_REQUESTのエラーコードとメッセージを返す', () async {

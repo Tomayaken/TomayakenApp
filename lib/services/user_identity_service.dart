@@ -2,75 +2,59 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 import 'device_token_storage.dart';
-import 'user_id_storage.dart';
 
 class UserIdentityService {
   UserIdentityService({
-    SharedPreferences? legacyPreferences,
-    UserIdStorage userIdStorage = const SecureUserIdStorage(),
+    required SharedPreferences preferences,
     DeviceTokenStorage tokenStorage = const SecureDeviceTokenStorage(),
     Uuid uuid = const Uuid(),
-  }) : _legacyPreferences = legacyPreferences,
-       _userIdStorage = userIdStorage,
+  }) : _preferences = preferences,
        _tokenStorage = tokenStorage,
        _uuid = uuid;
 
   static const _userIdKey = 'user_id';
 
-  final SharedPreferences? _legacyPreferences;
-  final UserIdStorage _userIdStorage;
+  final SharedPreferences _preferences;
   final DeviceTokenStorage _tokenStorage;
   final Uuid _uuid;
 
   Future<String> getOrCreateUserId() async {
-    final storedUserId = await _userIdStorage.read();
+    final storedUserId = _preferences.getString(_userIdKey);
     if (storedUserId != null && storedUserId.isNotEmpty) {
-      await _removeLegacyUserId();
-      return storedUserId;
-    }
-
-    final legacyUserId = _legacyPreferences?.getString(_userIdKey);
-    if (legacyUserId != null && legacyUserId.isNotEmpty) {
-      await _userIdStorage.write(legacyUserId);
-      await _removeLegacyUserId();
-      return legacyUserId;
-    }
-
-    final userId = _uuid.v4();
-    await _userIdStorage.write(userId);
-    return userId;
-  }
-
-  Future<void> invalidate(String userId) async {
-    try {
-      await _tokenStorage.delete(userId);
-      final storedUserId = await _userIdStorage.read();
-      if (storedUserId == userId) {
-        await _userIdStorage.delete();
+      if (await _tokenStorage.read(storedUserId) != null) {
+        return storedUserId;
       }
-    } on Exception catch (error) {
-      throw UserIdentityException('認証情報を安全に削除できませんでした。', error);
     }
+
+    return resetUserId();
   }
 
-  Future<void> _removeLegacyUserId() async {
-    final preferences = _legacyPreferences;
-    if (preferences == null || preferences.getString(_userIdKey) == null) {
-      return;
+  /// 保存している利用者IDの端末トークン。登録していなければ null。
+  Future<String?> currentToken() async {
+    final userId = _preferences.getString(_userIdKey);
+    if (userId == null || userId.isEmpty) return null;
+    return _tokenStorage.read(userId);
+  }
+
+  /// 新しい利用者IDを作って保存する。
+  ///
+  /// 端末トークンが使えなくなったとき（サーバーで 401 が返ったとき）に呼び、
+  /// 新しいIDで登録し直す。前のIDの端末トークンは使わなくなるだけで、消さない。
+  Future<String> resetUserId() async {
+    final userId = _uuid.v4();
+    final saved = await _preferences.setString(_userIdKey, userId);
+    if (!saved) {
+      throw const UserIdentityException('利用者IDを保存できませんでした。');
     }
-    final removed = await preferences.remove(_userIdKey);
-    if (!removed) {
-      throw const UserIdentityException('利用者IDを安全に移行できませんでした。');
-    }
+    return userId;
   }
 }
 
 class UserIdentityException implements Exception {
-  const UserIdentityException(this.message, [this.cause]);
+  const UserIdentityException(this.message);
 
   final String message;
-  final Object? cause;
 
   @override
-  String toString() => cause == null ? message : '$message: $cause';
+  String toString() => message;
 }
