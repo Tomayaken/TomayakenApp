@@ -204,7 +204,7 @@ void main() {
   testWidgets('通信失敗や復旧で自動取得せず、正常応答後にボタンで開始する', (tester) async {
     response = http.Response('unavailable', 503);
     await open(tester);
-    expect(find.textContaining('災害情報を確認できません'), findsOneWidget);
+    expect(find.textContaining('処理に失敗しました'), findsOneWidget);
     response = http.Response('{}', 200);
     await nextCheck(tester);
     expect(location.calls, 0);
