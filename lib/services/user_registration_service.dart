@@ -3,14 +3,21 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import 'device_token_storage.dart';
+import 'user_identity_service.dart';
 
 class UserRegistrationService {
   UserRegistrationService({
     http.Client? client,
     Uri? baseUri,
-    DeviceTokenStorage tokenStorage = const SecureDeviceTokenStorage(),
+    DeviceTokenStorage? tokenStorage,
+    UserIdentityService? identityService,
   }) : _client = client ?? http.Client(),
-       _tokenStorage = tokenStorage,
+       _tokenStorage = tokenStorage ?? const SecureDeviceTokenStorage(),
+       _identityService =
+           identityService ??
+           UserIdentityService(
+             tokenStorage: tokenStorage ?? const SecureDeviceTokenStorage(),
+           ),
        _baseUri =
            baseUri ??
            Uri.parse(
@@ -23,6 +30,7 @@ class UserRegistrationService {
 
   final http.Client _client;
   final DeviceTokenStorage _tokenStorage;
+  final UserIdentityService _identityService;
   final Uri _baseUri;
 
   Future<void> registerUser({
@@ -82,9 +90,17 @@ class UserRegistrationService {
     } on FormatException {
       // Fall back to the HTTP status when the server response is not JSON.
     }
+    if (response.statusCode == 401) {
+      await _identityService.invalidate(userId);
+    }
     throw UserRegistrationException(
       code:
-          errorCode ?? (response.statusCode == 200 ? 'INVALID_RESPONSE' : null),
+          errorCode ??
+          (response.statusCode == 401
+              ? 'UNAUTHORIZED'
+              : response.statusCode == 200
+              ? 'INVALID_RESPONSE'
+              : null),
       message: errorMessage ?? '利用者登録に失敗しました。',
       statusCode: response.statusCode,
     );

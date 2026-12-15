@@ -12,19 +12,26 @@ import 'views/survey/survey_page.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final preferences = await SharedPreferences.getInstance();
-  final identityService = UserIdentityService(preferences: preferences);
+  final identityService = UserIdentityService(legacyPreferences: preferences);
   final userId = await identityService.getOrCreateUserId();
-  runApp(MyApp(userId: userId));
+  runApp(MyApp(userId: userId, identityService: identityService));
 }
 
 class MyApp extends StatelessWidget {
-  const MyApp({super.key, this.userId = 'test-user', this.registrationService});
+  const MyApp({
+    super.key,
+    this.userId = 'test-user',
+    this.identityService,
+    this.registrationService,
+  });
 
   final String userId;
+  final UserIdentityService? identityService;
   final UserRegistrationService? registrationService;
 
   @override
   Widget build(BuildContext context) {
+    final identityService = this.identityService ?? UserIdentityService();
     return MaterialApp(
       title: '避難所ナビ',
       debugShowCheckedModeBanner: false,
@@ -35,7 +42,10 @@ class MyApp extends StatelessWidget {
       home: SplashScreen(
         nextScreenBuilder: (_) => UserRegistrationScreen(
           userId: userId,
-          registrationService: registrationService ?? UserRegistrationService(),
+          identityService: identityService,
+          registrationService:
+              registrationService ??
+              UserRegistrationService(identityService: identityService),
           nextScreenBuilder: (_) => const DisasterWatch(
             child: SurveyPage(nextScreenBuilder: _buildShelterMapScreen),
           ),

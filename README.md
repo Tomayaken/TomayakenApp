@@ -129,8 +129,10 @@ APIの接続先は`--dart-define=API_BASE_URL=<URL>`で指定できます。未�
 
 初回起動時にUUID v4を生成して端末へ保存し、入力された名前を
 `PUT /api/v1/users/{userId}` へ送信します。登録に成功すると初回アンケートへ
-遷移します。UUIDは`shared_preferences`に、バックエンドから返される端末トークンは
-セキュアストレージに保存し、次回以降の名前更新に使用します。
+遷移します。利用者IDとバックエンドから返される端末トークンは
+`flutter_secure_storage`に保存し、次回以降の名前更新に使用します。
+既存の`shared_preferences`内の利用者IDは初回起動時にセキュアストレージへ移行します。
+認証失効（401）時はIDとトークンを破棄し、新しいUUIDで登録をやり直します。
 
 APIの接続先は`--dart-define=API_BASE_URL=<URL>`で指定できます。未指定時は
 バックエンドstaging環境
