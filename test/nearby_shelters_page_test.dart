@@ -203,4 +203,25 @@ void main() {
     expect(find.byType(SurveyPage), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('アンケート送信後、指定された次の画面へ遷移する', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SurveyPage(
+          nextScreenBuilder: (_) => const Scaffold(body: Text('マップ画面')),
+        ),
+      ),
+    );
+    await tester.scrollUntilVisible(
+      find.text('送信'),
+      500,
+      scrollable: find.byType(Scrollable).first,
+    );
+
+    await tester.tap(find.text('送信'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('マップ画面'), findsOneWidget);
+    expect(find.byType(SurveyPage), findsNothing);
+  });
 }
