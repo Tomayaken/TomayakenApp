@@ -40,7 +40,9 @@ void main() {
     var called = 0;
     final client = AuthenticatedClient(
       tokenProvider: () async => 'revoked-token',
-      onUnauthorized: () => called++,
+      onUnauthorized: () {
+        called++;
+      },
       inner: MockClient((_) async => http.Response('{}', 401)),
     );
 
@@ -56,12 +58,30 @@ void main() {
     var called = 0;
     final client = AuthenticatedClient(
       tokenProvider: () async => null,
-      onUnauthorized: () => called++,
+      onUnauthorized: () {
+        called++;
+      },
       inner: MockClient((_) async => http.Response('{}', 401)),
     );
 
     await client.get(Uri.parse('https://example.com/api/v1/me/household'));
 
     expect(called, 0);
+  });
+
+  test('非同期の401処理が完了してから応答を返す', () async {
+    var expired = false;
+    final client = AuthenticatedClient(
+      tokenProvider: () async => 'revoked-token',
+      onUnauthorized: () async {
+        await Future<void>.delayed(Duration.zero);
+        expired = true;
+      },
+      inner: MockClient((_) async => http.Response('{}', 401)),
+    );
+
+    await client.get(Uri.parse('https://example.com/api/v1/me/household'));
+
+    expect(expired, isTrue);
   });
 }
