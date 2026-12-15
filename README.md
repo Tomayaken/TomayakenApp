@@ -5,7 +5,7 @@
 各メンバーがFlutter SDKをインストールし、`flutter --version`を実行できるようPATHを設定してください。
 SDKの保存場所は各自のVS Codeユーザー設定で指定することもできます。個人の絶対パスはリポジトリに記載しません。
 このフォルダをVS Codeで開き、Dockerのバックエンドを起動した状態でF5を押します。
-共有の起動設定は`${workspaceFolder}`を使い、ローカルAPI `http://localhost:3000`へ接続します。
+起動設定の`toolArgs`に`--dart-define=API_BASE_URL=...`を指定し、環境に合う接続先を設定してください。
 起動前のライブラリ取得も各自のPATHのFlutterを使います。Windows以外では`flutter`、Windowsでは`flutter.bat`を実行します。
 
 ## 近くの避難所
@@ -51,22 +51,26 @@ Chromeではサイトの位置情報を許可してください（HTTPSまたは
 
 ### API接続（OpenAPI対応済み・実サーバーの疎通は未確認）
 
-接続先はコードへ固定せず、実行時に指定します。
+すべてのAPIは`API_BASE_URL`を接続先設定として共通で使います。未設定または不正な値の場合は
+通信せず、設定エラーとして扱います。ローカル開発・本番で値を切り替えてください。
 
 ```sh
+# ローカル（開発PCのLAN IPに置き換える）
+flutter run -d chrome --dart-define=API_BASE_URL=http://192.168.1.10:3000
+
+# 本番（API GatewayのURLに置き換える）
 flutter run -d chrome --dart-define=API_BASE_URL=https://YOUR_API_HOST
 ```
 
-`YOUR_API_HOST`は実際のAPIホストに置き換えてください。
-VS Codeから実行する場合は、既存の起動設定の`toolArgs`に
-`"--dart-define=API_BASE_URL=https://YOUR_API_HOST"`を指定できます。
-API未設定時は災害確認エラーを表示し、GPS取得を開始しません。架空の災害や避難所で補完しません。
+Androidエミュレーターから開発PCへ接続する場合は、通常`localhost`ではなく
+`http://10.0.2.2:3000`を指定します。VS Codeから実行する場合は、起動設定の`toolArgs`に
+`"--dart-define=API_BASE_URL=http://192.168.1.10:3000"`のように指定してください。
 Webで別ホストに接続する場合は、API側でアプリのオリジンに対するCORS設定が必要です。
 
 2026-11-17に共有された[OpenAPI仕様](https://www.openapiviewer.com/view/2026-11-17T04-34-40-553Z--11d35c7c9c7c95adfdd83d6f38f473f1d5801cd6350dd0e80a14884b24f9df88--openapi-json)に準拠しています。
-仕様に記載されたローカルサーバーは`http://localhost:3000`です。
-ローカルサーバーを別途起動し、`--dart-define=API_BASE_URL=http://localhost:3000`を指定してください。
-AndroidエミュレーターからPCに接続するときは、通常`localhost`ではなく`10.0.2.2`が必要です。
+`API_BASE_URL`にはorigin形式（例: `https://api.example.com`）または
+`/api/v1`を含むベースURL（例: `https://api.example.com/api/v1`）を指定できます。
+`/api/v1`はAPIクライアントが重複しないように補完します。
 Android/iOSの平文HTTP許可は追加していないため、実機接続ではHTTPSを使ってください。
 
 - `GET /api/v1/disasters/active`（認証不要）で災害の開始・終了を判定
@@ -119,9 +123,7 @@ A new Flutter project.
 `GET /api/v1/shelters` で取得した避難所をピン表示します。ピンを選択すると
 `GET /api/v1/shelters/{shelterId}` から詳細を取得してカードに表示します。
 
-APIの接続先は`--dart-define=API_BASE_URL=<URL>`で指定できます。未指定時は
-バックエンドstaging環境
-`https://tomayaken-backend-staging.fuyu28.workers.dev/api/v1`を使用します。
+避難所マップも共通の`API_BASE_URL`を使います。接続先の指定方法は「API接続」を参照してください。
 
 地図タイルの利用時は各提供元の利用規約を確認してください。
 
@@ -152,16 +154,6 @@ final service = CheckinService(client: session.client());
   など）として、新しい利用者IDに切り替え、利用者登録の画面に戻します。世帯やチェックインは
   引き継げません。
 - テストでは `session.client(inner: MockClient(...))` で HTTP を差し替えられます。
-
-APIの接続先は`--dart-define=API_BASE_URL=<URL>`で指定できます。未指定時は
-バックエンドstaging環境
-`https://tomayaken-backend-staging.fuyu28.workers.dev/api/v1`を使用します。
-`API_BASE_URL`にはorigin形式（例: `https://api.example.com`）または
-`/api/v1`を含むベースURLを指定できます。
-
-```shell
-flutter run --dart-define=API_BASE_URL=https://api.example.com
-```
 
 避難所データには少なくとも`id`（または`shelterId`）、`name`（または
 `shelterName`）、`latitude`、`longitude`が必要です。混雑状況は`crowding`、
