@@ -53,6 +53,14 @@ class _SurveyPageState extends State<SurveyPage> {
     super.dispose();
   }
 
+  void _submit() {
+    final nextScreenBuilder = widget.nextScreenBuilder;
+    if (nextScreenBuilder == null) return;
+    Navigator.of(context).pushReplacement<void, void>(
+      MaterialPageRoute<void>(builder: nextScreenBuilder),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -265,7 +273,10 @@ class _SurveyPageState extends State<SurveyPage> {
 
               SizedBox(
                 width: double.infinity,
-                child: ElevatedButton(onPressed: null, child: const Text('送信')),
+                child: ElevatedButton(
+                  onPressed: _submit,
+                  child: const Text('送信'),
+                ),
               ),
 
               const SizedBox(height: 24),
