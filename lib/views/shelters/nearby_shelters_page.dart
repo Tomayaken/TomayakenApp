@@ -7,7 +7,14 @@ import '../../services/shelter_api.dart';
 import 'shelter_arrival_page.dart';
 
 class NearbySheltersPage extends StatefulWidget {
-  const NearbySheltersPage({super.key, this.locationService, this.api});
+  const NearbySheltersPage({
+    super.key,
+    this.locationService,
+    this.api,
+    this.arrivalBuilder,
+  });
+
+  final Widget Function(Shelter)? arrivalBuilder;
 
   final CurrentLocationService? locationService;
   final ShelterApi? api;
@@ -210,7 +217,10 @@ class _NearbySheltersPageState extends State<NearbySheltersPage> {
                         ),
                       ),
                     for (final shelter in _shelters)
-                      _ShelterCard(shelter: shelter),
+                      _ShelterCard(
+                        shelter: shelter,
+                        arrivalBuilder: widget.arrivalBuilder,
+                      ),
                   ],
                 ),
               ),
@@ -220,8 +230,9 @@ class _NearbySheltersPageState extends State<NearbySheltersPage> {
 }
 
 class _ShelterCard extends StatelessWidget {
-  const _ShelterCard({required this.shelter});
+  const _ShelterCard({required this.shelter, this.arrivalBuilder});
   final Shelter shelter;
+  final Widget Function(Shelter)? arrivalBuilder;
 
   @override
   Widget build(BuildContext context) {
@@ -275,7 +286,9 @@ class _ShelterCard extends StatelessWidget {
             OutlinedButton.icon(
               onPressed: () => Navigator.of(context).push<void>(
                 MaterialPageRoute<void>(
-                  builder: (_) => ShelterArrivalPage(shelter: shelter),
+                  builder: (_) =>
+                      arrivalBuilder?.call(shelter) ??
+                      ShelterArrivalPage(shelter: shelter),
                 ),
               ),
               icon: const Icon(Icons.near_me_outlined),

@@ -30,21 +30,55 @@ class UserRegistrationService {
     String method, {
     String? memberId,
     Map<String, Object?>? data,
-  }) async {
+  }) {
+    final suffix = switch (method) {
+      'GET' => '',
+      'POST' => '/members',
+      _ => '/members/${Uri.encodeComponent(memberId!)}',
+    };
+    return _authenticatedRequest(userId, method, '/me/household$suffix', data);
+  }
+
+  Future<Map<String, dynamic>> currentCheckIns(String userId) =>
+      _authenticatedRequest(userId, 'GET', '/me/checkins', null);
+
+  Future<void> checkIn(
+    String userId,
+    String shelterId,
+    List<String> memberIds,
+  ) async {
+    await _authenticatedRequest(
+      userId,
+      'POST',
+      '/shelters/${Uri.encodeComponent(shelterId)}/checkins',
+      {'userIds': memberIds},
+    );
+  }
+
+  Future<void> checkOut(String userId, String checkInId) async {
+    await _authenticatedRequest(
+      userId,
+      'POST',
+      '/checkins/${Uri.encodeComponent(checkInId)}/checkout',
+      null,
+    );
+  }
+
+  Future<Map<String, dynamic>> _authenticatedRequest(
+    String userId,
+    String method,
+    String endpoint,
+    Map<String, Object?>? data,
+  ) async {
     final token = await _tokenStorage.read(userId);
     if (token == null || token.isEmpty) {
       throw const HouseholdException('UNAUTHORIZED');
     }
     final path = _baseUri.path.replaceAll(RegExp(r'/$'), '');
     final base = path.endsWith('/api/v1') ? path : '$path/api/v1';
-    final suffix = switch (method) {
-      'GET' => '',
-      'POST' => '/members',
-      _ => '/members/${Uri.encodeComponent(memberId!)}',
-    };
     final request = http.Request(
       method,
-      _baseUri.replace(path: '$base/me/household$suffix'),
+      _baseUri.replace(path: '$base$endpoint'),
     )..headers['Authorization'] = 'Bearer $token';
     if (data != null) {
       request.headers['Content-Type'] = 'application/json; charset=utf-8';
