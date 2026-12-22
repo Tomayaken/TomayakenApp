@@ -7,6 +7,14 @@ import 'package:flutter/material.dart';
 import '../../models/arrival_policy.dart';
 import '../../models/shelter.dart';
 import '../../services/current_location_service.dart';
+import '../../services/user_registration_service.dart';
+
+typedef _Stay = ({
+  String userId,
+  String name,
+  String? checkInId,
+  String? shelterName,
+});
 
 class ShelterArrivalPage extends StatefulWidget {
   const ShelterArrivalPage({
@@ -15,6 +23,8 @@ class ShelterArrivalPage extends StatefulWidget {
     this.locationService,
     this.policy = const ArrivalPolicy(),
     this.onCheckIn,
+    this.registrationService,
+    this.userId,
     this.now,
   });
 
@@ -22,8 +32,9 @@ class ShelterArrivalPage extends StatefulWidget {
   final ArrivalLocationService? locationService;
   final ArrivalPolicy policy;
   final DateTime Function()? now;
-  // TODO(checkin-api): 登録APIの呼び出しをここに接続する。
   final Future<void> Function(Shelter shelter)? onCheckIn;
+  final UserRegistrationService? registrationService;
+  final String? userId;
 
   @override
   State<ShelterArrivalPage> createState() => _ShelterArrivalPageState();
@@ -31,6 +42,87 @@ class ShelterArrivalPage extends StatefulWidget {
 
 class _ShelterArrivalPageState extends State<ShelterArrivalPage>
     with WidgetsBindingObserver {
+  final _selected = <String>{};
+  List<_Stay>? _stays;
+  bool _updatingStays = false;
+  String? _stayError;
+  bool get _hasCheckInApi =>
+      widget.registrationService != null && widget.userId != null;
+
+  Future<void> _loadStays() async {
+    final response = await widget.registrationService!.currentCheckIns(
+      widget.userId!,
+    );
+    final items = response['items'];
+    if (items is! List) throw const FormatException('Invalid check-in list');
+    final stays = <_Stay>[];
+    for (final item in items) {
+      if (item is! Map ||
+          item['user'] is! Map ||
+          !item.containsKey('checkin')) {
+        throw const FormatException('Invalid check-in item');
+      }
+      final user = item['user'] as Map;
+      final checkIn = item['checkin'];
+      if (user['id'] is! String ||
+          user['name'] is! String ||
+          (checkIn != null &&
+              (checkIn is! Map ||
+                  checkIn['id'] is! String ||
+                  checkIn['shelter'] is! Map ||
+                  checkIn['shelter']['name'] is! String))) {
+        throw const FormatException('Invalid check-in details');
+      }
+      stays.add((
+        userId: user['id'] as String,
+        name: user['name'] as String,
+        checkInId: checkIn == null ? null : checkIn['id'] as String,
+        shelterName: checkIn == null
+            ? null
+            : checkIn['shelter']['name'] as String,
+      ));
+    }
+    if (!mounted) return;
+    final eligible = {
+      for (final stay in stays)
+        if (stay.checkInId == null) stay.userId,
+    };
+    _selected.retainAll(eligible);
+    if (_stays == null && eligible.contains(widget.userId)) {
+      _selected.add(widget.userId!);
+    }
+    setState(() => _stays = stays);
+  }
+
+  Future<void> _updateStays([Future<void> Function()? action]) async {
+    if (_updatingStays) return;
+    setState(() {
+      _updatingStays = true;
+      _stayError = null;
+    });
+    try {
+      await action?.call();
+    } on Exception catch (error) {
+      _stayError = switch (error) {
+        HouseholdException(code: 'ALREADY_CHECKED_IN') =>
+          '別の避難所に滞在中の方がいます。先にチェックアウトしてください。',
+        HouseholdException(code: 'NO_ACTIVE_DISASTER') =>
+          '発生中の災害がないためチェックインできません。',
+        HouseholdException(code: 'NOT_CHECKED_IN') => 'すでにチェックアウト済みです。',
+        HouseholdException(code: 'UNAUTHORIZED') => '利用者登録を確認してください。',
+        _ => '滞在状態を変更できませんでした。',
+      };
+    }
+    try {
+      if (mounted) await _loadStays();
+    } on Exception catch (_) {
+      _stays = null;
+      _stayError ??= '滞在状態を取得できませんでした。再読み込みしてください。';
+    } finally {
+      if (mounted) setState(() => _updatingStays = false);
+    }
+  }
+
   late final ArrivalLocationService _location;
   StreamSubscription<Coordinates>? _subscription;
   Timer? _freshnessTimer;
@@ -68,6 +160,7 @@ class _ShelterArrivalPageState extends State<ShelterArrivalPage>
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _foreground) _restart();
+      if (mounted && _hasCheckInApi) unawaited(_updateStays());
     });
   }
 
@@ -82,6 +175,8 @@ class _ShelterArrivalPageState extends State<ShelterArrivalPage>
       _interactive &&
       !_checking &&
       !_loading &&
+      (!_hasCheckInApi ||
+          (!_updatingStays && _stays != null && _selected.isNotEmpty)) &&
       _problem == null &&
       _assess().canCheckIn;
 
@@ -235,7 +330,15 @@ class _ShelterArrivalPageState extends State<ShelterArrivalPage>
         );
         return;
       }
-      if (widget.onCheckIn != null) {
+      if (_hasCheckInApi) {
+        await _updateStays(
+          () => widget.registrationService!.checkIn(
+            widget.userId!,
+            widget.shelter.id,
+            _selected.toList(),
+          ),
+        );
+      } else if (widget.onCheckIn != null) {
         await widget.onCheckIn!(widget.shelter);
       } else {
         // このIssueは到着判定まで。未登録なのに成功した表示をしない。
@@ -322,6 +425,48 @@ class _ShelterArrivalPageState extends State<ShelterArrivalPage>
                 ),
               const SizedBox(height: 16),
               Semantics(liveRegion: true, child: Text(_message)),
+              if (_hasCheckInApi) ...[
+                if (_updatingStays) const LinearProgressIndicator(),
+                if (_stayError case final error?)
+                  Semantics(liveRegion: true, child: Text(error)),
+                for (final stay in _stays ?? const <_Stay>[])
+                  if (stay.checkInId case final id?)
+                    ListTile(
+                      title: Text(stay.name),
+                      subtitle: Text('${stay.shelterName}に滞在中'),
+                      trailing: TextButton(
+                        onPressed: _updatingStays || _checking
+                            ? null
+                            : () => _updateStays(
+                                () => widget.registrationService!.checkOut(
+                                  widget.userId!,
+                                  id,
+                                ),
+                              ),
+                        child: const Text('チェックアウト'),
+                      ),
+                    )
+                  else
+                    CheckboxListTile(
+                      title: Text(stay.name),
+                      value: _selected.contains(stay.userId),
+                      onChanged: _updatingStays || _checking
+                          ? null
+                          : (checked) => setState(() {
+                              if (checked == true) {
+                                _selected.add(stay.userId);
+                              } else {
+                                _selected.remove(stay.userId);
+                              }
+                            }),
+                    ),
+                TextButton(
+                  onPressed: _updatingStays || _checking
+                      ? null
+                      : () => _updateStays(),
+                  child: const Text('滞在状態を再読み込み'),
+                ),
+              ],
               const SizedBox(height: 24),
               FilledButton(
                 key: const ValueKey('check-in-button'),

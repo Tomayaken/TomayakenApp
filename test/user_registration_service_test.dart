@@ -69,10 +69,12 @@ void main() {
     ).registerUser(
       userId: 'user-id',
       name: '山田太郎',
-      gender: 'female',
-      birthYearMonth: '1985-04',
-      careNeeds: ['mobility', 'other'],
-      careNeedsOther: 'ペースメーカーを使用',
+      attributes: {
+        'gender': 'female',
+        'birthYearMonth': '1985-04',
+        'careNeeds': ['mobility', 'other'],
+        'careNeedsOther': 'ペースメーカーを使用',
+      },
     );
 
     expect(jsonDecode(request.body), {
@@ -95,7 +97,11 @@ void main() {
       client: client,
       baseUri: Uri.parse('https://example.com'),
       tokenStorage: _MemoryDeviceTokenStorage(),
-    ).registerUser(userId: 'user-id', name: '山田太郎', careNeeds: const []);
+    ).registerUser(
+      userId: 'user-id',
+      name: '山田太郎',
+      attributes: {'careNeeds': <String>[]},
+    );
 
     expect(jsonDecode(request.body), {'name': '山田太郎', 'careNeeds': <String>[]});
   });

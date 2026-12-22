@@ -5,14 +5,10 @@ enum EvacuationStatus { evacuating, planning, notEvacuating }
 enum HealthCondition { healthy, minorIssue, medicalSupportRequired }
 
 class SurveyPage extends StatefulWidget {
-  const SurveyPage({
-    super.key,
-    this.nextScreenBuilder,
-    this.onEditUserAttributes,
-  });
+  const SurveyPage({super.key, this.nextScreenBuilder, this.openHousehold});
 
   final WidgetBuilder? nextScreenBuilder;
-  final Future<void> Function()? onEditUserAttributes;
+  final VoidCallback? openHousehold;
 
   @override
   State<SurveyPage> createState() => _SurveyPageState();
@@ -58,16 +54,15 @@ class _SurveyPageState extends State<SurveyPage> {
 
   @override
   Widget build(BuildContext context) {
-    final onEditUserAttributes = widget.onEditUserAttributes;
     return Scaffold(
       appBar: AppBar(
         title: const Text('初回アンケート'),
         actions: [
-          if (onEditUserAttributes != null)
+          if (widget.openHousehold != null)
             IconButton(
-              tooltip: '本人属性を編集',
-              onPressed: onEditUserAttributes,
-              icon: const Icon(Icons.person_outline),
+              tooltip: '本人・世帯情報',
+              onPressed: widget.openHousehold,
+              icon: const Icon(Icons.group),
             ),
         ],
       ),
@@ -78,14 +73,11 @@ class _SurveyPageState extends State<SurveyPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _buildSectionTitle('基本情報'),
-
               const Text(
                 '世帯人数',
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
               ),
-
               const SizedBox(height: 8),
-
               DropdownButtonFormField<int>(
                 initialValue: _familyCount,
                 decoration: const InputDecoration(border: OutlineInputBorder()),
@@ -102,14 +94,11 @@ class _SurveyPageState extends State<SurveyPage> {
                   });
                 },
               ),
-
               const SizedBox(height: 24),
-
               const Text(
                 '避難状況',
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
               ),
-
               RadioGroup<EvacuationStatus>(
                 groupValue: _selectedEvacuationStatus,
                 onChanged: (value) => setState(() {
@@ -133,9 +122,7 @@ class _SurveyPageState extends State<SurveyPage> {
                 ),
               ),
               const SizedBox(height: 24),
-
               _buildSectionTitle('支援情報'),
-
               ..._supportNeedOptions.map(
                 (option) => CheckboxListTile(
                   title: Text(option),
@@ -151,9 +138,7 @@ class _SurveyPageState extends State<SurveyPage> {
                   },
                 ),
               ),
-
               _buildSectionTitle('体調状態'),
-
               RadioGroup<HealthCondition>(
                 groupValue: _selectedHealthCondition,
                 onChanged: (value) => setState(() {
@@ -176,9 +161,7 @@ class _SurveyPageState extends State<SurveyPage> {
                   ],
                 ),
               ),
-
               const SizedBox(height: 24),
-
               _buildSectionTitle('その他'),
               TextField(
                 controller: _remarksController,
@@ -189,9 +172,7 @@ class _SurveyPageState extends State<SurveyPage> {
                   hintText: '健康状態や必要な配慮事項などを入力してください',
                 ),
               ),
-
               const SizedBox(height: 40),
-
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton(
@@ -199,7 +180,6 @@ class _SurveyPageState extends State<SurveyPage> {
                   child: const Text('送信'),
                 ),
               ),
-
               const SizedBox(height: 24),
             ],
           ),
