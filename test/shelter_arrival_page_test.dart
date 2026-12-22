@@ -299,7 +299,7 @@ void main() {
     expect(find.textContaining('チェックイン登録はまだ行われていません'), findsOneWidget);
   });
 
-  testWidgets('初回チェックインでは未滞在の世帯メンバー全員を選択する', (tester) async {
+  testWidgets('初回は未滞在者と別避難所の滞在者を全員選択する', (tester) async {
     location.current = fix(50);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     addTearDown(() async {
@@ -325,7 +325,7 @@ void main() {
                   'user': {'id': 'checked-in-id', 'name': '滞在中'},
                   'checkin': {
                     'id': 'checkin-id',
-                    'shelter': {'name': '別の避難所'},
+                    'shelter': {'id': 'other-shelter', 'name': '別の避難所'},
                   },
                 },
               ],
@@ -365,8 +365,8 @@ void main() {
 
     expect(selected('本人'), isTrue);
     expect(selected('家族'), isTrue);
-    expect(find.text('滞在中'), findsOneWidget);
-    expect(find.byType(CheckboxListTile), findsNWidgets(2));
+    expect(selected('滞在中'), isTrue);
+    expect(find.byType(CheckboxListTile), findsNWidgets(3));
     expect(tester.widget<FilledButton>(button).onPressed, isNotNull);
   });
 }

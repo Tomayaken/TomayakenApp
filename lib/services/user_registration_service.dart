@@ -85,7 +85,11 @@ class UserRegistrationService {
     if (json is! Map<String, dynamic>) throw const FormatException();
     if (response.statusCode < 200 || response.statusCode >= 300) {
       final error = json['error'];
-      throw HouseholdException(error is Map ? error['code'] as String? : null);
+      if (error is! Map) throw const HouseholdException(null);
+      throw HouseholdException(
+        error['code'] as String?,
+        details: error['details'],
+      );
     }
     return json;
   }
@@ -131,7 +135,40 @@ class UserRegistrationService {
   }
 }
 
+/// 別の避難所に滞在中のため、チェックインできなかった人とその滞在先。
+typedef CheckInConflict = ({
+  String userId,
+  String checkInId,
+  String shelterName,
+});
+
 class HouseholdException implements Exception {
-  const HouseholdException(this.code);
+  const HouseholdException(this.code, {this.details});
   final String? code;
+  final Object? details;
+
+  /// `ALREADY_CHECKED_IN` の `details.conflicts`。
+  /// 形式が違うものが1件でもあれば、一部だけを移動させないよう空にする。
+  List<CheckInConflict> get checkInConflicts {
+    final details = this.details;
+    final items = details is Map ? details['conflicts'] : null;
+    if (code != 'ALREADY_CHECKED_IN' || items is! List) return const [];
+    final conflicts = <CheckInConflict>[];
+    for (final item in items) {
+      if (item case {
+        'userId': final String userId,
+        'checkinId': final String checkInId,
+        'shelter': {'name': final String shelterName},
+      }) {
+        conflicts.add((
+          userId: userId,
+          checkInId: checkInId,
+          shelterName: shelterName,
+        ));
+      } else {
+        return const [];
+      }
+    }
+    return conflicts;
+  }
 }
