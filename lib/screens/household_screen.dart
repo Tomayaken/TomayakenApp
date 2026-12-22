@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../services/user_registration_service.dart';
 import '../models/member_attributes.dart';
+import '../services/api_config.dart';
+import '../services/user_registration_service.dart';
 
 class HouseholdScreen extends StatefulWidget {
   const HouseholdScreen({
@@ -48,6 +49,7 @@ class _HouseholdScreenState extends State<HouseholdScreen> {
         HouseholdException(code: 'MEMBER_CHECKED_IN') =>
           '避難所に滞在中です。先にチェックアウトしてください。',
         HouseholdException(code: 'UNAUTHORIZED') => '利用者登録を確認してください。',
+        ApiConfigurationException() => error.toString(),
         _ => '世帯情報を更新できませんでした。再読み込みして確認してください。',
       };
     } finally {

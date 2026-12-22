@@ -104,7 +104,11 @@ class _MyAppState extends State<MyApp> {
     );
 
     void openHousehold() {
-      Navigator.of(context).push<void>(
+      final navigator = _navigatorKey.currentState;
+      if (navigator == null) {
+        throw StateError('The root navigator is not available.');
+      }
+      navigator.push<void>(
         MaterialPageRoute<void>(
           builder: (_) => HouseholdScreen(service: service, userId: userId),
         ),

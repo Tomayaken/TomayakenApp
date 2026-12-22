@@ -1,11 +1,24 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:tomayaken_app/models/shelter.dart';
 import 'package:tomayaken_app/services/current_location_service.dart';
+import 'package:tomayaken_app/services/device_token_storage.dart';
+import 'package:tomayaken_app/services/user_registration_service.dart';
 import 'package:tomayaken_app/views/shelters/shelter_arrival_page.dart';
+
+class _MemoryDeviceTokenStorage implements DeviceTokenStorage {
+  @override
+  Future<String?> read(String userId) async => 'saved-token';
+
+  @override
+  Future<void> write(String userId, String token) async {}
+}
 
 class _Location implements ArrivalLocationService {
   late final StreamController<Coordinates> updates;
@@ -267,5 +280,76 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('到着を確認しました'), findsOneWidget);
     expect(find.textContaining('チェックイン登録はまだ行われていません'), findsOneWidget);
+  });
+
+  testWidgets('初回チェックインでは未滞在の世帯メンバー全員を選択する', (tester) async {
+    location.current = fix(50);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await location.updates.close();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    });
+    final service = UserRegistrationService(
+      client: MockClient(
+        (_) async => http.Response.bytes(
+          utf8.encode(
+            jsonEncode({
+              'items': [
+                {
+                  'user': {'id': 'user-id', 'name': '本人'},
+                  'checkin': null,
+                },
+                {
+                  'user': {'id': 'family-id', 'name': '家族'},
+                  'checkin': null,
+                },
+                {
+                  'user': {'id': 'checked-in-id', 'name': '滞在中'},
+                  'checkin': {
+                    'id': 'checkin-id',
+                    'shelter': {'name': '別の避難所'},
+                  },
+                },
+              ],
+            }),
+          ),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        ),
+      ),
+      baseUri: Uri.parse('https://example.com'),
+      tokenStorage: _MemoryDeviceTokenStorage(),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ShelterArrivalPage(
+          shelter: shelter,
+          locationService: location,
+          now: () => now,
+          registrationService: service,
+          userId: 'user-id',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    bool selected(String name) =>
+        tester
+            .widget<CheckboxListTile>(
+              find.ancestor(
+                of: find.text(name),
+                matching: find.byType(CheckboxListTile),
+              ),
+            )
+            .value ??
+        false;
+
+    expect(selected('本人'), isTrue);
+    expect(selected('家族'), isTrue);
+    expect(find.text('滞在中'), findsOneWidget);
+    expect(find.byType(CheckboxListTile), findsNWidgets(2));
+    expect(tester.widget<FilledButton>(button).onPressed, isNotNull);
   });
 }

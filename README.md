@@ -138,7 +138,11 @@ UUIDは`shared_preferences`に、バックエンドから返される端末ト�
 同じ画面（災害の監視つきのアンケート）を表示します。
 登録済み利用者はアンケート画面右上の世帯メンバー画面から本人を選び、属性を確認・更新できます。
 世帯情報は`GET /api/v1/me/household`で取得し、更新は
-`PATCH /api/v1/me/household/members/{userId}`で行います。
+`PATCH /api/v1/me/household/members/{userId}`で行います。メンバーは
+`POST /api/v1/me/household/members`で追加し、
+`DELETE /api/v1/me/household/members/{userId}`で削除します。端末未登録の家族メンバーのみ削除でき、
+避難所に滞在中の場合はチェックアウト後に削除してください。
+チェックイン時は、未滞在の世帯メンバー全員が初期選択されます。
 
 ## 利用者APIの呼び方（端末トークン）
 

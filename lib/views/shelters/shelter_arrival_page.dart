@@ -87,9 +87,10 @@ class _ShelterArrivalPageState extends State<ShelterArrivalPage>
       for (final stay in stays)
         if (stay.checkInId == null) stay.userId,
     };
+    final firstLoad = _stays == null;
     _selected.retainAll(eligible);
-    if (_stays == null && eligible.contains(widget.userId)) {
-      _selected.add(widget.userId!);
+    if (firstLoad) {
+      _selected.addAll(eligible);
     }
     setState(() => _stays = stays);
   }

@@ -47,6 +47,29 @@ void main() {
     expect(find.byType(UserRegistrationScreen), findsNothing);
   });
 
+  testWidgets('マップ画面の世帯ボタンはアンケート遷移後も動作する', (tester) async {
+    final session = (await tester.runAsync(_registeredSession))!;
+    await tester.pumpWidget(MyApp(session: session));
+    await _passSplash(tester);
+    await tester.scrollUntilVisible(
+      find.text('送信'),
+      500,
+      scrollable: find.byType(Scrollable).first,
+    );
+
+    await tester.tap(find.text('送信'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('避難所マップ'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('世帯メンバー'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text('世帯メンバー'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('端末トークンが使えなくなったら、新しいIDで利用者登録に戻る', (tester) async {
     final session = (await tester.runAsync(_registeredSession))!;
     await tester.pumpWidget(MyApp(session: session));
