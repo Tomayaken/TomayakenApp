@@ -109,6 +109,43 @@ void main() {
     expect(find.text('避難所一覧'), findsNothing);
   });
 
+  testWidgets('上部のステータス領域を子画面で二重に空けない', (tester) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    });
+
+    Future<double> titleTop(double topInset) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) {
+            final mediaQuery = MediaQuery.of(context);
+            return MediaQuery(
+              data: mediaQuery.copyWith(
+                padding: mediaQuery.padding.copyWith(top: topInset),
+                viewPadding: mediaQuery.viewPadding.copyWith(top: topInset),
+              ),
+              child: child!,
+            );
+          },
+          home: DisasterWatch(
+            api: disasters,
+            child: Scaffold(appBar: AppBar(title: const Text('Map'))),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      return tester.getTopLeft(find.text('Map')).dy;
+    }
+
+    final withoutInset = await titleTop(0);
+    final withInset = await titleTop(40);
+
+    expect(withInset - withoutInset, closeTo(40, 1));
+  });
+
   testWidgets('災害開始後もアンケートを表示し、ボタンを押したときだけGPS・一覧を取得する', (tester) async {
     await open(tester);
     response = _active('one');

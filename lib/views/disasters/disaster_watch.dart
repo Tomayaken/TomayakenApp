@@ -186,7 +186,13 @@ class _DisasterWatchState extends State<DisasterWatch>
             ),
           ),
         ),
-        Expanded(child: widget.child),
+        Expanded(
+          child: MediaQuery.removePadding(
+            context: context,
+            removeTop: true,
+            child: widget.child,
+          ),
+        ),
       ],
     );
   }
