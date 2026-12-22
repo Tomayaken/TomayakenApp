@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tomayaken_app/services/api_config.dart';
+import 'package:tomayaken_app/services/background_execution.dart';
 import 'package:tomayaken_app/services/current_location_service.dart';
 import 'package:tomayaken_app/services/location_report_api.dart';
 import 'package:tomayaken_app/services/location_tracker.dart';
@@ -47,6 +48,29 @@ class _Location implements TrackingLocationService {
 
   @override
   Future<bool> openSettings(LocationProblem problem) async => true;
+}
+
+class _Background implements BackgroundExecution {
+  @override
+  bool isSupported = false;
+  bool canStart = true;
+  bool running = false;
+  int starts = 0;
+  int notificationRequests = 0;
+  Completer<void>? pending;
+
+  @override
+  Future<void> requestNotificationPermission() async => notificationRequests++;
+
+  @override
+  Future<bool> start() async {
+    starts++;
+    await pending?.future;
+    return running = canStart;
+  }
+
+  @override
+  Future<void> stop() async => running = false;
 }
 
 class _Backend {
@@ -94,6 +118,7 @@ class _Backend {
 void main() {
   late _Backend backend;
   late _Location location;
+  late _Background background;
   late LocationTracker tracker;
   late DateTime now;
   late String userId;
@@ -104,6 +129,7 @@ void main() {
     userId = 'me';
     backend = _Backend();
     location = _Location(() => now);
+    background = _Background();
   });
 
   LocationTracker create() => LocationTracker(
@@ -113,6 +139,7 @@ void main() {
     ),
     userId: () => userId,
     location: location,
+    background: background,
     now: () => now,
   );
 
@@ -317,6 +344,100 @@ void main() {
     await next(tester);
     expect(tracker.consented, isFalse);
     expect(backend.posts, hasLength(1));
+  });
+
+  group('画面を閉じている間の送信', () {
+    setUp(() => background.isSupported = true);
+
+    testWidgets('表示中に始めておき、画面を閉じても送り続ける', (tester) async {
+      await start(tester);
+      expect(background.running, isTrue);
+      tracker.setForeground(false);
+      await next(tester);
+      await next(tester);
+      expect(backend.posts, hasLength(3));
+      tracker.setForeground(true);
+      await settle(tester);
+      expect(background.starts, 1);
+      await tracker.setConsent(false);
+      expect(background.running, isFalse);
+    });
+
+    testWidgets('背景で tracking: false が返ったら、常駐も止める', (tester) async {
+      await start(tester);
+      tracker.setForeground(false);
+      backend.tracking = false;
+      await next(tester);
+      expect(background.running, isFalse);
+      await next(tester);
+      expect(backend.posts, hasLength(2));
+    });
+
+    testWidgets('災害の終了・チェックイン・利用者の切り替えで常駐を止める', (tester) async {
+      await start(tester);
+      tracker.updateDisaster(null);
+      expect(background.running, isFalse);
+      tracker.updateDisaster('d2');
+      await settle(tester);
+      expect(background.running, isTrue);
+      backend.checkedIn = true;
+      tracker.recheck();
+      await settle(tester);
+      expect(background.running, isFalse);
+      backend.checkedIn = false;
+      tracker.recheck();
+      await settle(tester);
+      expect(background.running, isTrue);
+      tracker.reset();
+      expect(background.running, isFalse);
+    });
+
+    testWidgets('測位できないうちは常駐を始めない', (tester) async {
+      location.failure = LocationProblem.denied;
+      await start(tester);
+      expect(background.starts, 0);
+      await stop(tester);
+    });
+
+    testWidgets('常駐を始められなければ、画面を閉じたときに止める', (tester) async {
+      background.canStart = false;
+      await start(tester);
+      tracker.setForeground(false);
+      await next(tester);
+      expect(backend.posts, hasLength(1));
+    });
+
+    testWidgets('開始の結果を待つ間に画面を閉じ、始められなくても止める', (tester) async {
+      background
+        ..canStart = false
+        ..pending = Completer<void>();
+      await start(tester);
+      tracker.setForeground(false);
+      background.pending!.complete();
+      await settle(tester);
+      await next(tester);
+      expect(backend.posts, hasLength(1));
+    });
+
+    testWidgets('同意の説明で伝え、同意後に通知の許可を求める', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      await start(tester);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: LocationSharingTile(tracker: tracker)),
+        ),
+      );
+      await tester.tap(find.byType(Switch));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('画面を閉じている間も'), findsOneWidget);
+      expect(find.textContaining('開いている間だけ'), findsNothing);
+      expect(background.notificationRequests, 0);
+      await tester.tap(find.text('同意して送信する'));
+      await tester.pumpAndSettle();
+      expect(background.notificationRequests, 1);
+      expect(background.running, isTrue);
+      await tracker.setConsent(false);
+    });
   });
 
   group('同意の欄', () {

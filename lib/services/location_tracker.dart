@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api_exception.dart';
+import 'background_execution.dart';
 import 'current_location_service.dart';
 import 'location_report_api.dart';
 
@@ -12,7 +13,8 @@ import 'location_report_api.dart';
 /// 次の条件をすべて満たす間だけ測位・送信する。
 /// - 利用者が送信に同意している（[setConsent]）
 /// - 対応中の災害がある（[updateDisaster]）
-/// - アプリを表示している（[setForeground]）
+/// - アプリを表示している（[setForeground]）、または表示中に [BackgroundExecution] を
+///   始められた（Android のみ）
 /// - 本人がチェックインしていない（サーバーに確認する）
 ///
 /// 送れなかった点はメモリにだけ持ち、次の送信でまとめて送り直す。
@@ -21,11 +23,13 @@ class LocationTracker extends ChangeNotifier {
     required LocationReportApi api,
     required String Function() userId,
     TrackingLocationService? location,
+    BackgroundExecution background = const DeviceBackgroundExecution(),
     this.interval = const Duration(minutes: 2),
     DateTime Function()? now,
   }) : _api = api,
        _userId = userId,
        _location = location ?? DeviceLocationService(),
+       _background = background,
        _now = now ?? DateTime.now;
 
   /// 同意した利用者のID。登録し直して別の利用者になったら、同意も取り直す。
@@ -37,6 +41,7 @@ class LocationTracker extends ChangeNotifier {
   final LocationReportApi _api;
   final String Function() _userId;
   final TrackingLocationService _location;
+  final BackgroundExecution _background;
   final DateTime Function() _now;
   final Duration interval;
 
@@ -44,6 +49,7 @@ class LocationTracker extends ChangeNotifier {
   Timer? _timer;
   String? _disasterId;
   bool _foreground = true;
+  bool _backgroundRunning = false;
   bool _consented = false;
   bool _consentChanged = false;
   bool _halted = false;
@@ -65,8 +71,11 @@ class LocationTracker extends ChangeNotifier {
   DateTime? get lastSentAt => _lastSentAt;
   LocationProblem? get problem => _problem;
 
-  bool get _active =>
-      !_disposed && _consented && _foreground && _disasterId != null;
+  /// 画面を閉じている間も送れる端末か。
+  bool get supportsBackground => _background.isSupported;
+
+  bool get _wanted => !_disposed && _consented && _disasterId != null;
+  bool get _active => _wanted && (_foreground || _backgroundRunning);
 
   /// 保存してある同意を読む。
   Future<void> load() async {
@@ -111,6 +120,8 @@ class LocationTracker extends ChangeNotifier {
     try {
       await _location.requestPermission();
       _problem = null;
+      if (_disposed || !_consented) return;
+      await _background.requestNotificationPermission();
     } on LocationFailure catch (error) {
       _problem = error.problem;
     }
@@ -133,6 +144,8 @@ class LocationTracker extends ChangeNotifier {
   void setForeground(bool value) {
     if (_disposed || _foreground == value) return;
     _foreground = value;
+    // 画面を閉じても続けられるなら、測位や送信の途中で止めない。
+    if (!value && _backgroundRunning) return;
     _restart();
   }
 
@@ -158,6 +171,7 @@ class LocationTracker extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _stop();
+    _endBackground();
     _queue.clear();
     _api.close();
     super.dispose();
@@ -174,12 +188,32 @@ class LocationTracker extends ChangeNotifier {
     _stop();
     _halted = false;
     _confirmedNotCheckedIn = false;
+    if (!_wanted) _endBackground();
     notifyListeners();
     if (_active) unawaited(_run());
   }
 
+  /// 画面を閉じた後も続けられるようにする。
+  ///
+  /// OS は背景から始めることを許さないので、アプリの表示中に始めておく。
+  Future<void> _beginBackground() async {
+    if (_backgroundRunning || !_foreground || !_background.isSupported) return;
+    _backgroundRunning = true;
+    if (await _background.start()) return;
+    _backgroundRunning = false;
+    // 始められないまま画面を閉じていたら、送信も止める。
+    if (!_disposed && !_foreground) _restart();
+  }
+
+  void _endBackground() {
+    if (!_backgroundRunning) return;
+    _backgroundRunning = false;
+    unawaited(_background.stop());
+  }
+
   void _halt() {
     _stop();
+    _endBackground();
     _halted = true;
     _queue.clear();
     _sendFailed = false;
@@ -210,6 +244,8 @@ class LocationTracker extends ChangeNotifier {
       final position = await _location.locateForTracking();
       if (isStale()) return;
       _problem = null;
+      // 位置情報の許可がないと始められないので、測位できてから始める。
+      unawaited(_beginBackground());
       if (LocationReportApi.canSend(position)) _queue.add(position);
     } on LocationFailure catch (error) {
       if (isStale()) return;
