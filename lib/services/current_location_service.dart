@@ -105,15 +105,32 @@ class DeviceLocationService
     isMocked: position.isMocked,
   );
 
-  @override
-  Stream<Coordinates> watch() async* {
-    try {
-      await _ensurePermission();
-      yield* Geolocator.getPositionStream(
-        locationSettings: const LocationSettings(
+  /// 定期送信では、Android の LocationManager を使う。既定の測位は、端末の
+  /// 「位置情報の精度」が OFF だと、測位のたびに設定のダイアログを出すため。
+  static LocationSettings _settings({
+    required bool tracking,
+    Duration? timeLimit,
+  }) => tracking && !kIsWeb && defaultTargetPlatform == TargetPlatform.android
+      ? AndroidSettings(
           accuracy: LocationAccuracy.high,
           distanceFilter: 0,
-        ),
+          timeLimit: timeLimit,
+          forceLocationManager: true,
+        )
+      : LocationSettings(
+          accuracy: LocationAccuracy.high,
+          distanceFilter: 0,
+          timeLimit: timeLimit,
+        );
+
+  @override
+  Stream<Coordinates> watch() => _watch(tracking: false);
+
+  Stream<Coordinates> _watch({required bool tracking}) async* {
+    try {
+      await _ensurePermission(request: !tracking);
+      yield* Geolocator.getPositionStream(
+        locationSettings: _settings(tracking: tracking),
       ).transform(
         StreamTransformer<Position, Coordinates>.fromHandlers(
           handleData: (position, sink) => sink.add(_coordinates(position)),
@@ -140,7 +157,10 @@ class DeviceLocationService
 
   /// 測位の初回は誤差が大きいことがあるため、精度が足りなければ少しだけ測位を続け、
   /// 最も精度の良い位置を返す。改善しない・途中で失敗した場合も、得られた位置を返す。
-  Future<Coordinates> _refine(Coordinates first) async {
+  Future<Coordinates> _refine(
+    Coordinates first, {
+    required bool tracking,
+  }) async {
     if (first.hasUsableAccuracy) return first;
     var best = first;
     final done = Completer<void>();
@@ -149,7 +169,7 @@ class DeviceLocationService
     }
 
     final timer = Timer(refineDuration, finish);
-    final subscription = watch().listen(
+    final subscription = _watch(tracking: tracking).listen(
       (position) {
         if (position.isMoreAccurateThan(best)) best = position;
         if (best.hasUsableAccuracy) finish();
@@ -165,10 +185,10 @@ class DeviceLocationService
   }
 
   @override
-  Future<Coordinates> locate() => _locate(request: true);
+  Future<Coordinates> locate() => _locate(tracking: false);
 
   @override
-  Future<Coordinates> locateForTracking() => _locate(request: false);
+  Future<Coordinates> locateForTracking() => _locate(tracking: true);
 
   @override
   Future<void> requestPermission() async {
@@ -181,16 +201,16 @@ class DeviceLocationService
     }
   }
 
-  Future<Coordinates> _locate({required bool request}) async {
+  Future<Coordinates> _locate({required bool tracking}) async {
     try {
-      await _ensurePermission(request: request);
+      await _ensurePermission(request: !tracking);
       final position = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.high,
-          timeLimit: Duration(seconds: 20),
+        locationSettings: _settings(
+          tracking: tracking,
+          timeLimit: const Duration(seconds: 20),
         ),
       );
-      return await _refine(_coordinates(position));
+      return await _refine(_coordinates(position), tracking: tracking);
     } on TimeoutException {
       throw const LocationFailure(LocationProblem.timeout);
     } on LocationServiceDisabledException {

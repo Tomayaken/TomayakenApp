@@ -13,10 +13,12 @@ class _LocationPlatform extends GeolocatorPlatform {
   bool timeout = false;
   final updates = StreamController<Position>.broadcast();
   int watchRequests = 0;
+  final settings = <LocationSettings?>[];
 
   @override
   Stream<Position> getPositionStream({LocationSettings? locationSettings}) {
     watchRequests++;
+    settings.add(locationSettings);
     expect(locationSettings?.accuracy, LocationAccuracy.high);
     expect(locationSettings?.distanceFilter, 0);
     return updates.stream;
@@ -37,6 +39,7 @@ class _LocationPlatform extends GeolocatorPlatform {
     LocationSettings? locationSettings,
   }) async {
     positionRequests++;
+    settings.add(locationSettings);
     expect(locationSettings?.timeLimit, const Duration(seconds: 20));
     if (timeout) throw TimeoutException('GPS timeout');
     return position(firstAccuracy);
@@ -136,6 +139,26 @@ void main() {
     );
     expect(platform.requests, 0);
     expect(platform.positionRequests, 0);
+  });
+
+  test('定期送信の測位だけ、設定のダイアログを出さないLocationManagerを使う', () async {
+    bool forced(LocationSettings? settings) =>
+        settings is AndroidSettings && settings.forceLocationManager;
+
+    platform.permission = LocationPermission.whileInUse;
+    platform.firstAccuracy = 500;
+    final tracking = DeviceLocationService().locateForTracking();
+    await pumpEventQueue();
+    platform.updates.add(platform.position(20));
+    expect((await tracking).accuracyMeters, 20);
+    expect(platform.settings.map(forced), [true, true]);
+
+    platform.settings.clear();
+    final normal = DeviceLocationService().locate();
+    await pumpEventQueue();
+    platform.updates.add(platform.position(20));
+    await normal;
+    expect(platform.settings.map(forced), [false, false]);
   });
 
   test('速さと向きは、OSが値を返したときだけ持つ', () async {
