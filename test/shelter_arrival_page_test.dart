@@ -1,10 +1,15 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:tomayaken_app/models/shelter.dart';
 import 'package:tomayaken_app/services/current_location_service.dart';
+import 'package:tomayaken_app/services/user_registration_service.dart';
 import 'package:tomayaken_app/views/shelters/shelter_arrival_page.dart';
 
 class _Location implements ArrivalLocationService {
@@ -64,7 +69,11 @@ void main() {
     actions = 0;
   });
 
-  Future<void> open(WidgetTester tester, {bool connectAction = true}) async {
+  Future<void> open(
+    WidgetTester tester, {
+    bool connectAction = true,
+    UserRegistrationService? service,
+  }) async {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     addTearDown(() async {
       await tester.pumpWidget(const SizedBox.shrink());
@@ -77,6 +86,8 @@ void main() {
           shelter: shelter,
           locationService: location,
           now: () => now,
+          registrationService: service,
+          userId: service == null ? null : 'member',
           onCheckIn: connectAction
               ? (selected) async {
                   expect(selected.id, 'target');
@@ -91,6 +102,88 @@ void main() {
 
   bool enabled(WidgetTester tester) =>
       tester.widget<FilledButton>(button).onPressed != null;
+
+  testWidgets('移動を承認した場合だけチェックアウトして再登録する', (tester) async {
+    location.current = fix(0);
+    FlutterSecureStorage.setMockInitialValues({'device_token_member': 'token'});
+    final writes = <String>[];
+    const source = {'id': 'source', 'name': '出発元'};
+    Map<String, String>? current = source;
+    final service = UserRegistrationService(
+      baseUri: Uri.parse('https://example.com'),
+      client: MockClient((request) async {
+        final path = request.url.path;
+        if (request.method == 'GET') {
+          return http.Response(
+            jsonEncode({
+              'items': [
+                {
+                  'user': {'id': 'member', 'name': 'Member'},
+                  'checkin': current == null
+                      ? null
+                      : {'id': 'stay', 'shelter': current},
+                },
+              ],
+            }),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        writes.add(path);
+        if (path.endsWith('/checkout')) {
+          current = null;
+        } else {
+          expect(jsonDecode(request.body), {
+            'userIds': ['member'],
+          });
+          if (current == source) {
+            return http.Response(
+              jsonEncode({
+                'error': {
+                  'code': 'ALREADY_CHECKED_IN',
+                  'details': {
+                    'conflicts': [
+                      {
+                        'userId': 'member',
+                        'checkinId': 'stay',
+                        'shelter': source,
+                      },
+                    ],
+                  },
+                },
+              }),
+              409,
+              headers: {'content-type': 'application/json; charset=utf-8'},
+            );
+          }
+          current = {'id': shelter.id, 'name': shelter.name};
+        }
+        return http.Response('{}', 200);
+      }),
+    );
+    await open(tester, service: service);
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('キャンセル'));
+    await tester.pumpAndSettle();
+    const checkInPath = '/api/v1/shelters/target/checkins';
+    expect(writes, [checkInPath]);
+    await tester.tap(button);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('移動する'));
+    await tester.pumpAndSettle();
+    expect(writes, [
+      checkInPath,
+      checkInPath,
+      '/api/v1/checkins/stay/checkout',
+      checkInPath,
+    ]);
+    expect(find.text('${shelter.name}に滞在中'), findsOneWidget);
+    expect(enabled(tester), isFalse);
+  });
 
   testWidgets('一覧の古い距離を使わず、圏外→圏内→圏外でボタンを切り替える', (tester) async {
     await open(tester);

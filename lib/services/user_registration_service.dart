@@ -87,7 +87,10 @@ class UserRegistrationService {
     if (json is! Map<String, dynamic>) throw const FormatException();
     if (response.statusCode < 200 || response.statusCode >= 300) {
       final error = json['error'];
-      throw HouseholdException(error is Map ? error['code'] as String? : null);
+      throw HouseholdException(
+        error is Map ? error['code'] as String? : null,
+        details: error is Map ? error['details'] : null,
+      );
     }
     return json;
   }
@@ -132,7 +135,9 @@ class UserRegistrationService {
     throw ApiException.fromResponse(response);
   }
 }
+
 class HouseholdException implements Exception {
-  const HouseholdException(this.code);
+  const HouseholdException(this.code, {this.details});
+  final Object? details;
   final String? code;
 }

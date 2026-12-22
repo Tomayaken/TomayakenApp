@@ -13,6 +13,7 @@ typedef _Stay = ({
   String userId,
   String name,
   String? checkInId,
+  String? shelterId,
   String? shelterName,
 });
 
@@ -70,6 +71,7 @@ class _ShelterArrivalPageState extends State<ShelterArrivalPage>
               (checkIn is! Map ||
                   checkIn['id'] is! String ||
                   checkIn['shelter'] is! Map ||
+                  checkIn['shelter']['id'] is! String ||
                   checkIn['shelter']['name'] is! String))) {
         throw const FormatException('Invalid check-in details');
       }
@@ -77,6 +79,7 @@ class _ShelterArrivalPageState extends State<ShelterArrivalPage>
         userId: user['id'] as String,
         name: user['name'] as String,
         checkInId: checkIn == null ? null : checkIn['id'] as String,
+        shelterId: checkIn == null ? null : checkIn['shelter']['id'] as String,
         shelterName: checkIn == null
             ? null
             : checkIn['shelter']['name'] as String,
@@ -85,12 +88,10 @@ class _ShelterArrivalPageState extends State<ShelterArrivalPage>
     if (!mounted) return;
     final eligible = {
       for (final stay in stays)
-        if (stay.checkInId == null) stay.userId,
+        if (stay.shelterId != widget.shelter.id) stay.userId,
     };
     _selected.retainAll(eligible);
-    if (_stays == null && eligible.contains(widget.userId)) {
-      _selected.add(widget.userId!);
-    }
+    if (_stays == null) _selected.addAll(eligible);
     setState(() => _stays = stays);
   }
 
@@ -109,6 +110,10 @@ class _ShelterArrivalPageState extends State<ShelterArrivalPage>
         HouseholdException(code: 'NO_ACTIVE_DISASTER') =>
           '発生中の災害がないためチェックインできません。',
         HouseholdException(code: 'NOT_CHECKED_IN') => 'すでにチェックアウト済みです。',
+        HouseholdException(code: 'ARRIVAL_NOT_CONFIRMED') =>
+          '現在地では到着を確認できません。位置情報を再取得してください。',
+        HouseholdException(code: 'TRANSFER_FAILED') =>
+          '移動を完了できませんでした。最新の滞在状態を確認してから再試行してください。',
         HouseholdException(code: 'UNAUTHORIZED') => '利用者登録を確認してください。',
         _ => '滞在状態を変更できませんでした。',
       };
@@ -331,13 +336,7 @@ class _ShelterArrivalPageState extends State<ShelterArrivalPage>
         return;
       }
       if (_hasCheckInApi) {
-        await _updateStays(
-          () => widget.registrationService!.checkIn(
-            widget.userId!,
-            widget.shelter.id,
-            _selected.toList(),
-          ),
-        );
+        await _updateStays(() => _submitCheckIn(generation));
       } else if (widget.onCheckIn != null) {
         await widget.onCheckIn!(widget.shelter);
       } else {
@@ -367,6 +366,68 @@ class _ShelterArrivalPageState extends State<ShelterArrivalPage>
     } finally {
       if (mounted && generation == _generation) {
         setState(() => _checking = false);
+      }
+    }
+  }
+
+  Future<void> _submitCheckIn(int generation) async {
+    final service = widget.registrationService!;
+    final userId = widget.userId!;
+    final shelter = widget.shelter;
+    final selected = _selected.toList();
+    final names = {for (final stay in _stays!) stay.userId: stay.name};
+    try {
+      await service.checkIn(userId, shelter.id, selected);
+      return;
+    } on HouseholdException catch (error) {
+      final details = error.details;
+      if (error.code != 'ALREADY_CHECKED_IN' || details is! Map) rethrow;
+      final conflicts = details['conflicts'];
+      if (conflicts is! List || conflicts.isEmpty) rethrow;
+      final transfers = <String, String>{};
+      for (final conflict in conflicts) {
+        if (conflict is! Map ||
+            !selected.contains(conflict['userId']) ||
+            conflict['checkinId'] is! String ||
+            conflict['shelter'] is! Map ||
+            conflict['shelter']['name'] is! String) {
+          rethrow;
+        }
+        transfers[conflict['checkinId'] as String] =
+            '${names[conflict['userId']]}（${conflict['shelter']['name']}）';
+      }
+      if (!mounted || generation != _generation) return;
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text('${shelter.name}へ移動しますか？'),
+          content: Text(transfers.values.join('\n')),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('キャンセル'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('移動する'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted || generation != _generation) return;
+      final position = await _location.locate();
+      if (!mounted || generation != _generation || !_interactive) return;
+      _update(position);
+      if (!_assess().canCheckIn) {
+        throw const HouseholdException('ARRIVAL_NOT_CONFIRMED');
+      }
+      try {
+        for (final id in transfers.keys) {
+          await service.checkOut(userId, id);
+        }
+        await service.checkIn(userId, shelter.id, selected);
+      } on Exception {
+        throw const HouseholdException('TRANSFER_FAILED');
       }
     }
   }
@@ -429,7 +490,7 @@ class _ShelterArrivalPageState extends State<ShelterArrivalPage>
                 if (_updatingStays) const LinearProgressIndicator(),
                 if (_stayError case final error?)
                   Semantics(liveRegion: true, child: Text(error)),
-                for (final stay in _stays ?? const <_Stay>[])
+                for (final stay in _stays ?? const <_Stay>[]) ...[
                   if (stay.checkInId case final id?)
                     ListTile(
                       title: Text(stay.name),
@@ -445,10 +506,14 @@ class _ShelterArrivalPageState extends State<ShelterArrivalPage>
                               ),
                         child: const Text('チェックアウト'),
                       ),
-                    )
-                  else
+                    ),
+                  if (stay.shelterId != widget.shelter.id)
                     CheckboxListTile(
-                      title: Text(stay.name),
+                      title: Text(
+                        stay.checkInId == null
+                            ? stay.name
+                            : '${stay.name}をこの避難所へ移動',
+                      ),
                       value: _selected.contains(stay.userId),
                       onChanged: _updatingStays || _checking
                           ? null
@@ -460,6 +525,7 @@ class _ShelterArrivalPageState extends State<ShelterArrivalPage>
                               }
                             }),
                     ),
+                ],
                 TextButton(
                   onPressed: _updatingStays || _checking
                       ? null
