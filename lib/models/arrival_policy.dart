@@ -17,7 +17,6 @@ class ArrivalPolicy {
 
   final double thresholdMeters;
   static const maxPositionAge = Duration(seconds: 30);
-  static const maxAccuracyMeters = 50.0;
 
   ArrivalAssessment assess(
     Coordinates? position,
@@ -35,18 +34,15 @@ class ArrivalPolicy {
         shelter.longitude.abs() > 180) {
       return const ArrivalAssessment(ArrivalStatus.invalid);
     }
+    // 粗い位置は、新しく取り直しても使えない。期限切れより精度不足を先に案内する。
+    if (!position.hasUsableAccuracy) {
+      return const ArrivalAssessment(ArrivalStatus.lowAccuracy);
+    }
     final time = position.timestamp;
     if (time == null ||
         now.difference(time) > maxPositionAge ||
         time.difference(now) > const Duration(seconds: 5)) {
       return const ArrivalAssessment(ArrivalStatus.stale);
-    }
-    final accuracy = position.accuracyMeters;
-    if (accuracy == null ||
-        !accuracy.isFinite ||
-        accuracy <= 0 ||
-        accuracy > maxAccuracyMeters) {
-      return const ArrivalAssessment(ArrivalStatus.lowAccuracy);
     }
     final distance = Geolocator.distanceBetween(
       position.latitude,
