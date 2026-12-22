@@ -13,8 +13,14 @@ typedef _Stay = ({
   String userId,
   String name,
   String? checkInId,
+  String? shelterId,
   String? shelterName,
 });
+
+/// 移動元はチェックアウトできたが、チェックインまで終わらなかった。
+class _MoveInterrupted implements Exception {
+  const _MoveInterrupted();
+}
 
 class ShelterArrivalPage extends StatefulWidget {
   const ShelterArrivalPage({
@@ -44,6 +50,7 @@ class _ShelterArrivalPageState extends State<ShelterArrivalPage>
     with WidgetsBindingObserver {
   final _selected = <String>{};
   List<_Stay>? _stays;
+  bool _selectionInitialized = false;
   bool _updatingStays = false;
   String? _stayError;
   bool get _hasCheckInApi =>
@@ -70,6 +77,7 @@ class _ShelterArrivalPageState extends State<ShelterArrivalPage>
               (checkIn is! Map ||
                   checkIn['id'] is! String ||
                   checkIn['shelter'] is! Map ||
+                  checkIn['shelter']['id'] is! String ||
                   checkIn['shelter']['name'] is! String))) {
         throw const FormatException('Invalid check-in details');
       }
@@ -77,21 +85,91 @@ class _ShelterArrivalPageState extends State<ShelterArrivalPage>
         userId: user['id'] as String,
         name: user['name'] as String,
         checkInId: checkIn == null ? null : checkIn['id'] as String,
+        shelterId: checkIn == null ? null : checkIn['shelter']['id'] as String,
         shelterName: checkIn == null
             ? null
             : checkIn['shelter']['name'] as String,
       ));
     }
     if (!mounted) return;
+    // 別の避難所に滞在中の人も選べる。移動するかどうかはチェックイン時に確認する。
     final eligible = {
       for (final stay in stays)
-        if (stay.checkInId == null) stay.userId,
+        if (stay.shelterId != widget.shelter.id) stay.userId,
     };
-    _selected.retainAll(eligible);
-    if (_stays == null && eligible.contains(widget.userId)) {
-      _selected.add(widget.userId!);
+    if (_selectionInitialized) {
+      _selected.retainAll(eligible);
+    } else {
+      _selected.addAll(eligible);
+      _selectionInitialized = true;
     }
     setState(() => _stays = stays);
+  }
+
+  /// 選んだ人をまとめてチェックインする。別の避難所に滞在中の人がいれば、
+  /// 移動してよいか確認し、滞在先をチェックアウトしてからやり直す。
+  Future<void> _checkInSelected() async {
+    final service = widget.registrationService!;
+    final userId = widget.userId!;
+    final memberIds = _selected.toList();
+    final List<CheckInConflict> conflicts;
+    try {
+      await service.checkIn(userId, widget.shelter.id, memberIds);
+      return;
+    } on HouseholdException catch (error) {
+      conflicts = error.checkInConflicts;
+      if (conflicts.isEmpty) rethrow;
+    }
+    if (!mounted || !await _confirmMove(conflicts) || !mounted) return;
+
+    var checkedOut = false;
+    try {
+      for (final conflict in conflicts) {
+        try {
+          await service.checkOut(userId, conflict.checkInId);
+        } on HouseholdException catch (error) {
+          // 確認中にほかの端末でチェックアウトされていれば、そのまま進める。
+          if (error.code != 'NOT_CHECKED_IN') rethrow;
+        }
+        checkedOut = true;
+      }
+      await service.checkIn(userId, widget.shelter.id, memberIds);
+    } on Exception {
+      if (checkedOut) throw const _MoveInterrupted();
+      rethrow;
+    }
+  }
+
+  Future<bool> _confirmMove(List<CheckInConflict> conflicts) async {
+    final names = {
+      for (final stay in _stays ?? const <_Stay>[]) stay.userId: stay.name,
+    };
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('${widget.shelter.name}へ移動しますか？'),
+        scrollable: true,
+        content: Text(
+          [
+            for (final conflict in conflicts)
+              '${names[conflict.userId] ?? '世帯メンバー'}さん：${conflict.shelterName}に滞在中',
+            '',
+            '今の滞在先をチェックアウトしてから、チェックインします。',
+          ].join('\n'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('キャンセル'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('移動する'),
+          ),
+        ],
+      ),
+    );
+    return confirmed ?? false;
   }
 
   Future<void> _updateStays([Future<void> Function()? action]) async {
@@ -104,6 +182,8 @@ class _ShelterArrivalPageState extends State<ShelterArrivalPage>
       await action?.call();
     } on Exception catch (error) {
       _stayError = switch (error) {
+        _MoveInterrupted() =>
+          '元の避難所はチェックアウトしましたが、チェックインを完了できませんでした。滞在状態を確認し、もう一度チェックインしてください。',
         HouseholdException(code: 'ALREADY_CHECKED_IN') =>
           '別の避難所に滞在中の方がいます。先にチェックアウトしてください。',
         HouseholdException(code: 'NO_ACTIVE_DISASTER') =>
@@ -346,13 +426,7 @@ class _ShelterArrivalPageState extends State<ShelterArrivalPage>
         return;
       }
       if (_hasCheckInApi) {
-        await _updateStays(
-          () => widget.registrationService!.checkIn(
-            widget.userId!,
-            widget.shelter.id,
-            _selected.toList(),
-          ),
-        );
+        await _updateStays(_checkInSelected);
       } else if (widget.onCheckIn != null) {
         await widget.onCheckIn!(widget.shelter);
       } else {
@@ -413,6 +487,16 @@ class _ShelterArrivalPageState extends State<ShelterArrivalPage>
     };
   }
 
+  Widget _checkOutButton(String checkInId) => TextButton(
+    onPressed: _updatingStays || _checking
+        ? null
+        : () => _updateStays(
+            () =>
+                widget.registrationService!.checkOut(widget.userId!, checkInId),
+          ),
+    child: const Text('チェックアウト'),
+  );
+
   @override
   Widget build(BuildContext context) {
     final distance = _assessment.distanceMeters;
@@ -448,25 +532,23 @@ class _ShelterArrivalPageState extends State<ShelterArrivalPage>
                 if (_stayError case final error?)
                   Semantics(liveRegion: true, child: Text(error)),
                 for (final stay in _stays ?? const <_Stay>[])
-                  if (stay.checkInId case final id?)
+                  if (stay.shelterId == widget.shelter.id)
                     ListTile(
                       title: Text(stay.name),
                       subtitle: Text('${stay.shelterName}に滞在中'),
-                      trailing: TextButton(
-                        onPressed: _updatingStays || _checking
-                            ? null
-                            : () => _updateStays(
-                                () => widget.registrationService!.checkOut(
-                                  widget.userId!,
-                                  id,
-                                ),
-                              ),
-                        child: const Text('チェックアウト'),
-                      ),
+                      trailing: _checkOutButton(stay.checkInId!),
                     )
                   else
                     CheckboxListTile(
+                      controlAffinity: ListTileControlAffinity.leading,
                       title: Text(stay.name),
+                      subtitle: stay.checkInId == null
+                          ? null
+                          : Text('${stay.shelterName}に滞在中'),
+                      secondary: switch (stay.checkInId) {
+                        null => null,
+                        final id => _checkOutButton(id),
+                      },
                       value: _selected.contains(stay.userId),
                       onChanged: _updatingStays || _checking
                           ? null
@@ -489,7 +571,13 @@ class _ShelterArrivalPageState extends State<ShelterArrivalPage>
               FilledButton(
                 key: const ValueKey('check-in-button'),
                 onPressed: _canCheckIn ? _checkIn : null,
-                child: Text(_checking ? '現在地を再確認中…' : 'チェックイン'),
+                child: Text(
+                  !_checking
+                      ? 'チェックイン'
+                      : _updatingStays
+                      ? 'チェックイン処理中…'
+                      : '現在地を再確認中…',
+                ),
               ),
               TextButton.icon(
                 onPressed: _foreground && !_checking && !_loading
