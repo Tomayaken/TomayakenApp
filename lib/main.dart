@@ -67,15 +67,22 @@ class _MyAppState extends State<MyApp> {
 
   Widget _buildRegistration(BuildContext context) {
     final session = widget.session;
+    final registrationService =
+        widget.registrationService ??
+        UserRegistrationService(client: session?.client());
     return UserRegistrationScreen(
       userId: session?.userId ?? widget.userId,
-      registrationService:
-          widget.registrationService ??
-          UserRegistrationService(client: session?.client()),
-      nextScreenBuilder: (_) {
+      registrationService: registrationService,
+      isEditing: false,
+      nextScreenBuilder: (nextContext) {
         // 登録が成功したときだけ、この画面に進む
         session?.markRegistered();
-        return _buildAfterRegistration(context);
+        return _buildAfterRegistration(
+          nextContext,
+          userId: session?.userId ?? widget.userId,
+          session: session,
+          registrationService: registrationService,
+        );
       },
     );
   }
@@ -95,7 +102,14 @@ class _MyAppState extends State<MyApp> {
       home: SplashScreen(
         // 登録済みなら利用者登録だけを飛ばし、登録した直後と同じ画面に進む
         nextScreenBuilder: registered
-            ? _buildAfterRegistration
+            ? (context) => _buildAfterRegistration(
+                context,
+                userId: widget.session?.userId ?? widget.userId,
+                session: widget.session,
+                registrationService:
+                    widget.registrationService ??
+                    UserRegistrationService(client: widget.session?.client()),
+              )
             : _buildRegistration,
       ),
     );
@@ -103,9 +117,38 @@ class _MyAppState extends State<MyApp> {
 }
 
 /// 利用者登録のあとの画面。アンケートを表示しながら災害を監視する。
-Widget _buildAfterRegistration(BuildContext context) {
-  return const DisasterWatch(
-    child: SurveyPage(nextScreenBuilder: _buildShelterMapScreen),
+Widget _buildAfterRegistration(
+  BuildContext context, {
+  required String userId,
+  required UserSession? session,
+  required UserRegistrationService registrationService,
+}) {
+  return DisasterWatch(
+    child: SurveyPage(
+      nextScreenBuilder: _buildShelterMapScreen,
+      onEditUserAttributes: () async {
+        final updated = await Navigator.of(context).push<bool>(
+          MaterialPageRoute<bool>(
+            builder: (_) => UserRegistrationScreen(
+              userId: userId,
+              registrationService: registrationService,
+              isEditing: true,
+              nextScreenBuilder: (_) => _buildAfterRegistration(
+                context,
+                userId: userId,
+                session: session,
+                registrationService: registrationService,
+              ),
+            ),
+          ),
+        );
+        if (updated == true && context.mounted) {
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(const SnackBar(content: Text('本人属性を保存しました。')));
+        }
+      },
+    ),
   );
 }
 

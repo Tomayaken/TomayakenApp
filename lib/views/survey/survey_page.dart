@@ -1,33 +1,28 @@
 import 'package:flutter/material.dart';
 
-enum AgeGroup { child, teenager, adult, senior }
-
-enum Gender { male, female, noAnswer }
-
 enum EvacuationStatus { evacuating, planning, notEvacuating }
 
 enum HealthCondition { healthy, minorIssue, medicalSupportRequired }
 
 class SurveyPage extends StatefulWidget {
-  const SurveyPage({super.key, this.nextScreenBuilder});
+  const SurveyPage({
+    super.key,
+    this.nextScreenBuilder,
+    this.onEditUserAttributes,
+  });
 
   final WidgetBuilder? nextScreenBuilder;
+  final Future<void> Function()? onEditUserAttributes;
 
   @override
   State<SurveyPage> createState() => _SurveyPageState();
 }
 
 class _SurveyPageState extends State<SurveyPage> {
-  AgeGroup? _selectedAgeGroup;
-  Gender? _selectedGender;
   EvacuationStatus? _selectedEvacuationStatus;
   HealthCondition? _selectedHealthCondition;
 
   int _familyCount = 1;
-
-  final Set<String> _selectedCareNeeds = {};
-
-  final List<String> _careNeedOptions = ['高齢者', '乳幼児', '妊婦', '障害者', 'その他'];
 
   final Set<String> _selectedSupportNeeds = {};
 
@@ -63,8 +58,19 @@ class _SurveyPageState extends State<SurveyPage> {
 
   @override
   Widget build(BuildContext context) {
+    final onEditUserAttributes = widget.onEditUserAttributes;
     return Scaffold(
-      appBar: AppBar(title: const Text('初回アンケート')),
+      appBar: AppBar(
+        title: const Text('初回アンケート'),
+        actions: [
+          if (onEditUserAttributes != null)
+            IconButton(
+              tooltip: '本人属性を編集',
+              onPressed: onEditUserAttributes,
+              icon: const Icon(Icons.person_outline),
+            ),
+        ],
+      ),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(16),
@@ -72,70 +78,6 @@ class _SurveyPageState extends State<SurveyPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _buildSectionTitle('基本情報'),
-
-              const Text(
-                '年齢区分',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-              ),
-
-              RadioGroup<AgeGroup>(
-                groupValue: _selectedAgeGroup,
-                onChanged: (value) => setState(() {
-                  _selectedAgeGroup = value;
-                }),
-                child: const Column(
-                  children: [
-                    RadioListTile<AgeGroup>(
-                      title: Text('0〜6歳'),
-                      value: AgeGroup.child,
-                    ),
-                    RadioListTile<AgeGroup>(
-                      title: Text('7〜18歳'),
-                      value: AgeGroup.teenager,
-                    ),
-                    RadioListTile<AgeGroup>(
-                      title: Text('19〜64歳'),
-                      value: AgeGroup.adult,
-                    ),
-                    RadioListTile<AgeGroup>(
-                      title: Text('65歳以上'),
-                      value: AgeGroup.senior,
-                    ),
-                  ],
-                ),
-              ),
-
-              const SizedBox(height: 24),
-
-              const Text(
-                '性別',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-              ),
-
-              RadioGroup<Gender>(
-                groupValue: _selectedGender,
-                onChanged: (value) => setState(() {
-                  _selectedGender = value;
-                }),
-                child: const Column(
-                  children: [
-                    RadioListTile<Gender>(
-                      title: Text('男性'),
-                      value: Gender.male,
-                    ),
-                    RadioListTile<Gender>(
-                      title: Text('女性'),
-                      value: Gender.female,
-                    ),
-                    RadioListTile<Gender>(
-                      title: Text('回答しない'),
-                      value: Gender.noAnswer,
-                    ),
-                  ],
-                ),
-              ),
-
-              const SizedBox(height: 24),
 
               const Text(
                 '世帯人数',
@@ -190,27 +132,6 @@ class _SurveyPageState extends State<SurveyPage> {
                   ],
                 ),
               ),
-
-              const SizedBox(height: 24),
-
-              _buildSectionTitle('要配慮者情報'),
-
-              ..._careNeedOptions.map(
-                (option) => CheckboxListTile(
-                  title: Text(option),
-                  value: _selectedCareNeeds.contains(option),
-                  onChanged: (checked) {
-                    setState(() {
-                      if (checked ?? false) {
-                        _selectedCareNeeds.add(option);
-                      } else {
-                        _selectedCareNeeds.remove(option);
-                      }
-                    });
-                  },
-                ),
-              ),
-
               const SizedBox(height: 24),
 
               _buildSectionTitle('支援情報'),
