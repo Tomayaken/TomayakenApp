@@ -19,9 +19,10 @@ class LocationSharingTile extends StatelessWidget {
         builder: (context) => AlertDialog(
           title: const Text('現在地を送信しますか？'),
           scrollable: true,
-          content: const Text(
+          content: Text(
             '避難所に着く人数の予測と物資の配分のために、現在地を運営のサーバーへ送ります。\n\n'
-            '・災害の対応中に、このアプリを開いている間だけ、約2分おきに送ります。\n'
+            '${tracker.supportsBackground ? '・災害の対応中に、約2分おきに送ります。画面を閉じている間も、通知を表示して送り続けます。\n'
+                      '・アプリを終了すると止まります。\n' : '・災害の対応中に、このアプリを開いている間だけ、約2分おきに送ります。\n'}'
             '・避難所にチェックインすると止まります。\n'
             '・いつでもOFFにできます。',
           ),
