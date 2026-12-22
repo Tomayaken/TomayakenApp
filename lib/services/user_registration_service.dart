@@ -69,10 +69,8 @@ class UserRegistrationService {
     if (token == null || token.isEmpty) {
       throw const HouseholdException('UNAUTHORIZED');
     }
-    final request = http.Request(
-      method,
-      _apiConfig.endpoint(endpoint),
-    )..headers['Authorization'] = 'Bearer $token';
+    final request = http.Request(method, _apiConfig.endpoint(endpoint))
+      ..headers['Authorization'] = 'Bearer $token';
     if (data != null) {
       request.headers['Content-Type'] = 'application/json; charset=utf-8';
       request.body = jsonEncode(data);
@@ -132,6 +130,7 @@ class UserRegistrationService {
     throw ApiException.fromResponse(response);
   }
 }
+
 class HouseholdException implements Exception {
   const HouseholdException(this.code);
   final String? code;

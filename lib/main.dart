@@ -75,18 +75,18 @@ class _MyAppState extends State<MyApp> {
       registrationService:
           widget.registrationService ??
           UserRegistrationService(client: session?.client()),
-      registeredScreenBuilder: (context, name) {
+      registeredScreenBuilder: (context, _) {
         session?.markRegistered();
-        return _buildAfterRegistration(context, name: name);
+        return _buildAfterRegistration(context);
       },
-      nextScreenBuilder: (_) {
+      nextScreenBuilder: (context) {
         session?.markRegistered();
         return _buildAfterRegistration(context);
       },
     );
   }
 
-  Widget _buildAfterRegistration(BuildContext context, {String? name}) {
+  Widget _buildAfterRegistration(BuildContext context) {
     final service =
         widget.registrationService ??
         UserRegistrationService(client: widget.session?.client());
@@ -114,16 +114,8 @@ class _MyAppState extends State<MyApp> {
     return watchDisaster(
       SurveyPage(
         openHousehold: openHousehold,
-        nextScreenBuilder: (context) => watchDisaster(
-          ShelterMapScreen(openHousehold: openHousehold),
-        ),
-        saveAttributes: name == null
-            ? null
-            : (attributes) => service.registerUser(
-                userId: userId,
-                name: name,
-                attributes: attributes,
-              ),
+        nextScreenBuilder: (context) =>
+            watchDisaster(ShelterMapScreen(openHousehold: openHousehold)),
       ),
     );
   }

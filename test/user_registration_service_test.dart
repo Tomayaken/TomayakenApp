@@ -55,6 +55,57 @@ void main() {
     );
   });
 
+  test('本人属性をPUTリクエストに含める', () async {
+    late http.Request request;
+    final client = MockClient((receivedRequest) async {
+      request = receivedRequest;
+      return http.Response(jsonEncode({'deviceToken': 'device-token'}), 201);
+    });
+
+    await UserRegistrationService(
+      client: client,
+      baseUri: Uri.parse('https://example.com'),
+      tokenStorage: _MemoryDeviceTokenStorage(),
+    ).registerUser(
+      userId: 'user-id',
+      name: '山田太郎',
+      attributes: {
+        'gender': 'female',
+        'birthYearMonth': '1985-04',
+        'careNeeds': ['mobility', 'other'],
+        'careNeedsOther': 'ペースメーカーを使用',
+      },
+    );
+
+    expect(jsonDecode(request.body), {
+      'name': '山田太郎',
+      'gender': 'female',
+      'birthYearMonth': '1985-04',
+      'careNeeds': ['mobility', 'other'],
+      'careNeedsOther': 'ペースメーカーを使用',
+    });
+  });
+
+  test('配慮不要は空配列を送る', () async {
+    late http.Request request;
+    final client = MockClient((receivedRequest) async {
+      request = receivedRequest;
+      return http.Response(jsonEncode({'deviceToken': 'device-token'}), 201);
+    });
+
+    await UserRegistrationService(
+      client: client,
+      baseUri: Uri.parse('https://example.com'),
+      tokenStorage: _MemoryDeviceTokenStorage(),
+    ).registerUser(
+      userId: 'user-id',
+      name: '山田太郎',
+      attributes: {'careNeeds': <String>[]},
+    );
+
+    expect(jsonDecode(request.body), {'name': '山田太郎', 'careNeeds': <String>[]});
+  });
+
   test('登録済みユーザーは保存した端末トークンで名前を更新する', () async {
     SharedPreferences.setMockInitialValues({'user_id': 'user-id'});
     final tokenStorage = _MemoryDeviceTokenStorage()
