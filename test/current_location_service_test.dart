@@ -123,6 +123,29 @@ void main() {
     expect(result.longitude, 139);
   });
 
+  test('定期送信の測位では、未許可でも権限を要求しない', () async {
+    await expectLater(
+      DeviceLocationService().locateForTracking(),
+      throwsA(
+        isA<LocationFailure>().having(
+          (f) => f.problem,
+          'problem',
+          LocationProblem.denied,
+        ),
+      ),
+    );
+    expect(platform.requests, 0);
+    expect(platform.positionRequests, 0);
+  });
+
+  test('速さと向きは、OSが値を返したときだけ持つ', () async {
+    platform.permission = LocationPermission.whileInUse;
+    final result = await DeviceLocationService().locateForTracking();
+    expect(result.speed, isNull);
+    expect(result.heading, isNull);
+    expect(result.isMocked, isFalse);
+  });
+
   test('許可済みなら再要求しない', () async {
     platform.permission = LocationPermission.whileInUse;
     await DeviceLocationService().locate();

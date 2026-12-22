@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -5,6 +7,8 @@ import 'screens/household_screen.dart';
 import 'screens/shelter_map_screen.dart';
 import 'screens/splash_screen.dart';
 import 'screens/user_registration_screen.dart';
+import 'services/location_report_api.dart';
+import 'services/location_tracker.dart';
 import 'services/user_identity_service.dart';
 import 'services/user_registration_service.dart';
 import 'services/user_session.dart';
@@ -40,25 +44,49 @@ class MyApp extends StatefulWidget {
   State<MyApp> createState() => _MyAppState();
 }
 
-class _MyAppState extends State<MyApp> {
+class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   final _navigatorKey = GlobalKey<NavigatorState>();
   final _messengerKey = GlobalKey<ScaffoldMessengerState>();
+
+  /// 画面を移っても送信を続けるため、アプリ全体で1つだけ持つ。
+  LocationTracker? _tracker;
 
   @override
   void initState() {
     super.initState();
-    widget.session?.onExpired = _handleSessionExpired;
+    final session = widget.session;
+    if (session == null) return;
+    session.onExpired = _handleSessionExpired;
+    final tracker = _tracker = LocationTracker(
+      api: LocationReportApi(client: session.client()),
+      userId: () => session.userId,
+    );
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (state != null) didChangeAppLifecycleState(state);
+    WidgetsBinding.instance.addObserver(this);
+    unawaited(tracker.load());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // inactive は許可のダイアログなどで一時的になるだけなので、止めない。
+    _tracker?.setForeground(
+      state == AppLifecycleState.resumed || state == AppLifecycleState.inactive,
+    );
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     widget.session?.onExpired = null;
+    _tracker?.dispose();
     super.dispose();
   }
 
   /// 端末トークンが使えなくなった（サーバーで DB を作り直したなど）。
   /// 新しい利用者IDで、利用者登録からやり直してもらう。
   void _handleSessionExpired() {
+    _tracker?.reset();
     _navigatorKey.currentState?.pushAndRemoveUntil<void>(
       MaterialPageRoute<void>(builder: _buildRegistration),
       (_) => false,
@@ -93,12 +121,14 @@ class _MyAppState extends State<MyApp> {
     final userId = widget.session?.userId ?? widget.userId;
 
     Widget watchDisaster(Widget child) => DisasterWatch(
+      tracker: _tracker,
       child: child,
       shelterBuilder: (_, _) => NearbySheltersPage(
         arrivalBuilder: (shelter) => ShelterArrivalPage(
           shelter: shelter,
           registrationService: service,
           userId: userId,
+          onStaysChanged: _tracker?.recheck,
         ),
       ),
     );

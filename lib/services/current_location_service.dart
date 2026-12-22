@@ -9,12 +9,24 @@ class Coordinates {
     this.longitude, {
     this.accuracyMeters,
     this.timestamp,
+    this.speed,
+    this.heading,
+    this.isMocked,
   });
 
   final double latitude;
   final double longitude;
   final double? accuracyMeters;
   final DateTime? timestamp;
+
+  /// 移動の速さ（m/s）。OS から取れなければ null。
+  final double? speed;
+
+  /// 移動の向き（真北から時計回りの度）。OS から取れなければ null。
+  final double? heading;
+
+  /// 偽装された位置か。
+  final bool? isMocked;
 
   /// 到着判定に使える誤差の上限。
   static const maxUsableAccuracyMeters = 50.0;
@@ -49,19 +61,29 @@ abstract interface class ArrivalLocationService
   Stream<Coordinates> watch();
 }
 
-class DeviceLocationService implements ArrivalLocationService {
+/// 定期送信のための測位。許可を求めるのは [requestPermission] だけにして、
+/// 定期処理の途中で許可のダイアログを出さない。
+abstract interface class TrackingLocationService {
+  Future<void> requestPermission();
+  Future<Coordinates> locateForTracking();
+  Future<bool> openSettings(LocationProblem problem);
+}
+
+class DeviceLocationService
+    implements ArrivalLocationService, TrackingLocationService {
   DeviceLocationService({this.refineDuration = const Duration(seconds: 8)});
 
   /// 最初の位置の精度が足りないときに、測位を続ける最長の時間。
   final Duration refineDuration;
 
-  Future<void> _ensurePermission() async {
+  Future<void> _ensurePermission({bool request = true}) async {
     if (!await Geolocator.isLocationServiceEnabled()) {
       throw const LocationFailure(LocationProblem.disabled);
     }
     var permission = await Geolocator.checkPermission();
-    if (permission == LocationPermission.denied ||
-        permission == LocationPermission.unableToDetermine) {
+    if (request &&
+        (permission == LocationPermission.denied ||
+            permission == LocationPermission.unableToDetermine)) {
       permission = await Geolocator.requestPermission();
     }
     if (permission == LocationPermission.deniedForever) {
@@ -78,6 +100,9 @@ class DeviceLocationService implements ArrivalLocationService {
     position.longitude,
     accuracyMeters: position.accuracy,
     timestamp: position.timestamp,
+    speed: position.hasSpeed ? position.speed : null,
+    heading: position.hasHeading ? position.heading : null,
+    isMocked: position.isMocked,
   );
 
   @override
@@ -140,9 +165,25 @@ class DeviceLocationService implements ArrivalLocationService {
   }
 
   @override
-  Future<Coordinates> locate() async {
+  Future<Coordinates> locate() => _locate(request: true);
+
+  @override
+  Future<Coordinates> locateForTracking() => _locate(request: false);
+
+  @override
+  Future<void> requestPermission() async {
     try {
       await _ensurePermission();
+    } on LocationFailure {
+      rethrow;
+    } catch (_) {
+      throw const LocationFailure(LocationProblem.unavailable);
+    }
+  }
+
+  Future<Coordinates> _locate({required bool request}) async {
+    try {
+      await _ensurePermission(request: request);
       final position = await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(
           accuracy: LocationAccuracy.high,
