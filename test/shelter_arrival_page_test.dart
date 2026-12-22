@@ -164,6 +164,23 @@ void main() {
     expect(enabled(tester), isTrue);
   });
 
+  testWidgets('粗い位置が届いても期限内の良い位置を保ち、期限後は無効にする', (tester) async {
+    location.current = fix(50);
+    await open(tester);
+    now = now.add(const Duration(seconds: 10));
+    location.current = fix(50, accuracy: 80);
+    location.updates.add(fix(500, accuracy: 80));
+    await tester.pumpAndSettle();
+    expect(enabled(tester), isTrue);
+    now = now.add(const Duration(seconds: 21));
+    await tester.pump(const Duration(seconds: 1));
+    expect(enabled(tester), isFalse);
+    location.updates.add(fix(50, accuracy: 80));
+    await tester.pumpAndSettle();
+    expect(enabled(tester), isFalse);
+    expect(find.textContaining('誤差 約80m'), findsOneWidget);
+  });
+
   testWidgets('静止して監視通知がなくても定期測位でチェックインできる', (tester) async {
     location.current = fix(0);
     await open(tester);

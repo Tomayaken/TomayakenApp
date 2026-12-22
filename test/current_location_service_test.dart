@@ -39,19 +39,23 @@ class _LocationPlatform extends GeolocatorPlatform {
     positionRequests++;
     expect(locationSettings?.timeLimit, const Duration(seconds: 20));
     if (timeout) throw TimeoutException('GPS timeout');
-    return Position(
-      longitude: 139,
-      latitude: 35,
-      timestamp: DateTime(2026),
-      accuracy: 10,
-      altitude: 0,
-      altitudeAccuracy: 0,
-      heading: 0,
-      headingAccuracy: 0,
-      speed: 0,
-      speedAccuracy: 0,
-    );
+    return position(firstAccuracy);
   }
+
+  double firstAccuracy = 10;
+
+  Position position(double accuracy) => Position(
+    longitude: 139,
+    latitude: 35,
+    timestamp: DateTime(2026),
+    accuracy: accuracy,
+    altitude: 0,
+    altitudeAccuracy: 0,
+    heading: 0,
+    headingAccuracy: 0,
+    speed: 0,
+    speedAccuracy: 0,
+  );
 }
 
 void main() {
@@ -124,6 +128,41 @@ void main() {
     await DeviceLocationService().locate();
     expect(platform.requests, 0);
     expect(platform.positionRequests, 1);
+    expect(platform.watchRequests, 0);
+  });
+
+  test('最初の位置が粗ければ、使える精度になるまで測位を続ける', () async {
+    platform.permission = LocationPermission.whileInUse;
+    platform.firstAccuracy = 500;
+    final result = DeviceLocationService().locate();
+    await pumpEventQueue();
+    platform.updates.add(platform.position(120));
+    await pumpEventQueue();
+    platform.updates.add(platform.position(20));
+    expect((await result).accuracyMeters, 20);
+    expect(platform.updates.hasListener, isFalse);
+  });
+
+  test('改善しなければ、時間切れまでで最も良い位置を返す', () async {
+    platform.permission = LocationPermission.whileInUse;
+    platform.firstAccuracy = 500;
+    final result = DeviceLocationService(
+      refineDuration: const Duration(milliseconds: 100),
+    ).locate();
+    await pumpEventQueue();
+    platform.updates.add(platform.position(120));
+    platform.updates.add(platform.position(300));
+    expect((await result).accuracyMeters, 120);
+    expect(platform.updates.hasListener, isFalse);
+  });
+
+  test('追加の測位が失敗しても、最初の位置を返す', () async {
+    platform.permission = LocationPermission.whileInUse;
+    platform.firstAccuracy = 500;
+    final result = DeviceLocationService().locate();
+    await pumpEventQueue();
+    platform.updates.addError(LocationServiceDisabledException());
+    expect((await result).accuracyMeters, 500);
   });
 
   test('ブラウザーで権限状態を判別できない場合も許可を要求する', () async {

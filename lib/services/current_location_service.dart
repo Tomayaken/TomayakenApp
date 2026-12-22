@@ -15,6 +15,21 @@ class Coordinates {
   final double longitude;
   final double? accuracyMeters;
   final DateTime? timestamp;
+
+  /// 到着判定に使える誤差の上限。
+  static const maxUsableAccuracyMeters = 50.0;
+
+  bool get _hasAccuracy {
+    final accuracy = accuracyMeters;
+    return accuracy != null && accuracy.isFinite && accuracy > 0;
+  }
+
+  bool get hasUsableAccuracy =>
+      _hasAccuracy && accuracyMeters! <= maxUsableAccuracyMeters;
+
+  bool isMoreAccurateThan(Coordinates other) =>
+      _hasAccuracy &&
+      (!other._hasAccuracy || accuracyMeters! < other.accuracyMeters!);
 }
 
 enum LocationProblem { denied, deniedForever, disabled, timeout, unavailable }
@@ -35,6 +50,11 @@ abstract interface class ArrivalLocationService
 }
 
 class DeviceLocationService implements ArrivalLocationService {
+  DeviceLocationService({this.refineDuration = const Duration(seconds: 8)});
+
+  /// 最初の位置の精度が足りないときに、測位を続ける最長の時間。
+  final Duration refineDuration;
+
   Future<void> _ensurePermission() async {
     if (!await Geolocator.isLocationServiceEnabled()) {
       throw const LocationFailure(LocationProblem.disabled);
@@ -93,6 +113,32 @@ class DeviceLocationService implements ArrivalLocationService {
     }
   }
 
+  /// 測位の初回は誤差が大きいことがあるため、精度が足りなければ少しだけ測位を続け、
+  /// 最も精度の良い位置を返す。改善しない・途中で失敗した場合も、得られた位置を返す。
+  Future<Coordinates> _refine(Coordinates first) async {
+    if (first.hasUsableAccuracy) return first;
+    var best = first;
+    final done = Completer<void>();
+    void finish() {
+      if (!done.isCompleted) done.complete();
+    }
+
+    final timer = Timer(refineDuration, finish);
+    final subscription = watch().listen(
+      (position) {
+        if (position.isMoreAccurateThan(best)) best = position;
+        if (best.hasUsableAccuracy) finish();
+      },
+      onError: (Object _) => finish(),
+      onDone: finish,
+      cancelOnError: true,
+    );
+    await done.future;
+    timer.cancel();
+    await subscription.cancel();
+    return best;
+  }
+
   @override
   Future<Coordinates> locate() async {
     try {
@@ -103,7 +149,7 @@ class DeviceLocationService implements ArrivalLocationService {
           timeLimit: Duration(seconds: 20),
         ),
       );
-      return _coordinates(position);
+      return await _refine(_coordinates(position));
     } on TimeoutException {
       throw const LocationFailure(LocationProblem.timeout);
     } on LocationServiceDisabledException {

@@ -225,10 +225,25 @@ class _ShelterArrivalPageState extends State<ShelterArrivalPage>
         position.timestamp!.isBefore(previousTime)) {
       return;
     }
+    // 屋内などで一時的に粗い位置が届いても、期限内の精度の良い位置を保つ。
+    final current = _assess();
+    if (!position.hasUsableAccuracy &&
+        (current.status == ArrivalStatus.inside ||
+            current.status == ArrivalStatus.outside)) {
+      setState(() => _assessment = current);
+      return;
+    }
     setState(() {
       _position = position;
       _assessment = _assess();
     });
+  }
+
+  String get _accuracyLabel {
+    final accuracy = _position?.accuracyMeters;
+    return accuracy == null || !accuracy.isFinite || accuracy <= 0
+        ? '不明'
+        : '約${accuracy.ceil()}m';
   }
 
   void _failed(Object error) {
@@ -387,7 +402,10 @@ class _ShelterArrivalPageState extends State<ShelterArrivalPage>
     return switch (_assessment.status) {
       ArrivalStatus.waiting => '現在地を取得しています…',
       ArrivalStatus.stale => '位置情報が古くなりました。再取得してください。',
-      ArrivalStatus.lowAccuracy => '位置情報の精度が不十分です。電波の届く場所で再取得してください。',
+      ArrivalStatus.lowAccuracy =>
+        '位置情報の精度が不十分です（誤差 $_accuracyLabel、'
+            '${Coordinates.maxUsableAccuracyMeters.round()}m以内が必要）。'
+            '「正確な位置情報」の許可を確認し、空の見える場所で再取得してください。',
       ArrivalStatus.invalid => '現在地を正しく確認できません。再取得してください。',
       ArrivalStatus.outside =>
         'チェックイン可能範囲まであと${math.max(1, (_assessment.distanceMeters! - widget.policy.thresholdMeters).ceil())}m',
