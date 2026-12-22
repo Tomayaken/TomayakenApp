@@ -1,0 +1,5 @@
+[tools]
+# チームで合意した Flutter のバージョン
+flutter = "3.47.9"
+# Gradle 8.14 は Java 25（Android Studio 同梱）では動かないので 21 を使う
+java = "temurin-21"

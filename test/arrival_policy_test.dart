@@ -61,6 +61,21 @@ void main() {
       policy.assess(fix(0, accuracy: 51), target, now).status,
       ArrivalStatus.lowAccuracy,
     );
+    // 粗い位置は時間が経っても、原因である精度不足のまま案内する。
+    expect(
+      policy
+          .assess(
+            fix(
+              0,
+              accuracy: 51,
+              time: now.subtract(const Duration(seconds: 31)),
+            ),
+            target,
+            now,
+          )
+          .status,
+      ArrivalStatus.lowAccuracy,
+    );
     expect(
       policy.assess(fix(0, accuracy: double.nan), target, now).canCheckIn,
       isFalse,
