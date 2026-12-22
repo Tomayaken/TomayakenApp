@@ -32,6 +32,7 @@ class ShelterArrivalPage extends StatefulWidget {
     this.registrationService,
     this.userId,
     this.now,
+    this.onStaysChanged,
   });
 
   final Shelter shelter;
@@ -41,6 +42,10 @@ class ShelterArrivalPage extends StatefulWidget {
   final Future<void> Function(Shelter shelter)? onCheckIn;
   final UserRegistrationService? registrationService;
   final String? userId;
+
+  /// チェックイン・チェックアウトの操作が終わったときに呼ぶ。
+  /// 移動の途中で失敗しても滞在状態は変わりうるので、成否にかかわらず呼ぶ。
+  final VoidCallback? onStaysChanged;
 
   @override
   State<ShelterArrivalPage> createState() => _ShelterArrivalPageState();
@@ -174,6 +179,7 @@ class _ShelterArrivalPageState extends State<ShelterArrivalPage>
 
   Future<void> _updateStays([Future<void> Function()? action]) async {
     if (_updatingStays) return;
+    final onStaysChanged = widget.onStaysChanged;
     setState(() {
       _updatingStays = true;
       _stayError = null;
@@ -193,6 +199,7 @@ class _ShelterArrivalPageState extends State<ShelterArrivalPage>
         _ => '滞在状態を変更できませんでした。',
       };
     }
+    if (action != null) onStaysChanged?.call();
     try {
       if (mounted) await _loadStays();
     } on Exception catch (_) {

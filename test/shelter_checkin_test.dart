@@ -115,7 +115,11 @@ class _Backend {
 void main() {
   late _Backend backend;
   final checkInButton = find.byKey(const ValueKey('check-in-button'));
-  setUp(() => backend = _Backend());
+  late int staysChanged;
+  setUp(() {
+    backend = _Backend();
+    staysChanged = 0;
+  });
 
   Future<void> open(WidgetTester tester) async {
     tester.view.physicalSize = const Size(400, 1000);
@@ -128,6 +132,7 @@ void main() {
           locationService: _AtShelter(),
           now: () => _now,
           userId: 'me',
+          onStaysChanged: () => staysChanged++,
           registrationService: UserRegistrationService(
             client: MockClient(backend.handle),
             baseUri: Uri.parse('https://example.com'),
@@ -162,8 +167,10 @@ void main() {
     await open(tester);
     expect(selected(tester, '太郎'), isTrue);
     expect(selected(tester, '花子'), isTrue);
+    expect(staysChanged, 0);
 
     await tapCheckIn(tester);
+    expect(staysChanged, 1);
     expect(backend.bodies, [
       {
         'userIds': ['me', 'child'],
@@ -173,6 +180,7 @@ void main() {
 
     await tester.tap(find.text('チェックアウト').last);
     await tester.pumpAndSettle();
+    expect(staysChanged, 2);
     expect(backend.posts.last, '/checkins/checkin-child/checkout');
     expect(find.text('第一小学校に滞在中'), findsOneWidget);
     expect(selected(tester, '花子'), isFalse);

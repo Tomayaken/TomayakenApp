@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>現在地を中心に近くの避難所を表示するために位置情報を利用します。</string>
+	<string>近くの避難所を表示するために位置情報を利用します。同意した場合は、災害の対応中に、避難所への到着予測のため現在地を運営のサーバーへ送信します。</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>

@@ -6,18 +6,24 @@ import '../../models/active_disaster.dart';
 import '../../services/api_config.dart';
 import '../../services/disaster_api.dart';
 import '../../services/api_exception.dart';
+import '../../services/location_tracker.dart';
 import '../shelters/nearby_shelters_page.dart';
+import 'location_sharing_tile.dart';
 
 /// 災害状態を確認する。ボタンで一覧を開いたときに位置情報を取得する。
 /// この監視はアプリ表示中のみ。アプリ終了中の通知受信・GPS取得は行わない。
+/// [tracker] を渡すと、災害の有無を伝え、位置情報を送るかを選ぶ欄を表示する。
 class DisasterWatch extends StatefulWidget {
   const DisasterWatch({
     super.key,
     required this.child,
     this.api,
     this.shelterBuilder,
+    this.tracker,
     this.pollInterval = const Duration(seconds: 30),
   });
+
+  final LocationTracker? tracker;
 
   final Widget child;
   final DisasterApi? api;
@@ -90,6 +96,7 @@ class _DisasterWatchState extends State<DisasterWatch>
         _checkedOnce = true;
         _errorMessage = null;
       });
+      widget.tracker?.updateDisaster(disaster?.id);
       if (disaster == null || previousDisasterId != disaster.id) {
         // 終了・切り替え時は古い一覧を閉じる。新しい一覧はボタンで開く。
         _closeShelters();
@@ -163,26 +170,36 @@ class _DisasterWatchState extends State<DisasterWatch>
           color: Theme.of(context).colorScheme.surfaceContainer,
           child: SafeArea(
             bottom: false,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-              child: Row(
-                children: [
-                  const Icon(Icons.notifications_active_outlined, size: 20),
-                  const SizedBox(width: 8),
-                  Expanded(child: Text(message)),
-                  if (_active != null)
-                    TextButton(
-                      onPressed: () => _openShelters(_active!),
-                      child: const Text('避難所一覧'),
-                    ),
-                  if (_failed)
-                    IconButton(
-                      tooltip: '災害情報を再確認',
-                      onPressed: _checking ? null : _check,
-                      icon: const Icon(Icons.refresh),
-                    ),
-                ],
-              ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 4,
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.notifications_active_outlined, size: 20),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text(message)),
+                      if (_active != null)
+                        TextButton(
+                          onPressed: () => _openShelters(_active!),
+                          child: const Text('避難所一覧'),
+                        ),
+                      if (_failed)
+                        IconButton(
+                          tooltip: '災害情報を再確認',
+                          onPressed: _checking ? null : _check,
+                          icon: const Icon(Icons.refresh),
+                        ),
+                    ],
+                  ),
+                ),
+                if (widget.tracker case final tracker?)
+                  LocationSharingTile(tracker: tracker),
+              ],
             ),
           ),
         ),

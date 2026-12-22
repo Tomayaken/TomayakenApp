@@ -7,6 +7,8 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:tomayaken_app/services/current_location_service.dart';
 import 'package:tomayaken_app/services/disaster_api.dart';
+import 'package:tomayaken_app/services/location_report_api.dart';
+import 'package:tomayaken_app/services/location_tracker.dart';
 import 'package:tomayaken_app/services/shelter_api.dart';
 import 'package:tomayaken_app/views/disasters/disaster_watch.dart';
 import 'package:tomayaken_app/views/shelters/nearby_shelters_page.dart';
@@ -75,7 +77,7 @@ void main() {
     shelters.close();
   });
 
-  Future<void> open(WidgetTester tester) async {
+  Future<void> open(WidgetTester tester, {LocationTracker? tracker}) async {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     addTearDown(() async {
       await tester.pumpWidget(const SizedBox.shrink());
@@ -85,6 +87,7 @@ void main() {
       MaterialApp(
         home: DisasterWatch(
           api: disasters,
+          tracker: tracker,
           shelterBuilder: (_, _) =>
               NearbySheltersPage(locationService: location, api: shelters),
           child: const Scaffold(body: Text('アンケート画面')),
@@ -98,6 +101,35 @@ void main() {
     await tester.pump(const Duration(seconds: 30));
     await tester.pumpAndSettle();
   }
+
+  testWidgets('災害の開始・終了を位置情報の送信に伝え、通信失敗では変えない', (tester) async {
+    final tracker = LocationTracker(
+      api: LocationReportApi(
+        client: MockClient((_) async => http.Response('', 500)),
+      ),
+      userId: () => 'me',
+    );
+    addTearDown(tracker.dispose);
+    await open(tester, tracker: tracker);
+    expect(tracker.hasDisaster, isFalse);
+    expect(find.byType(Switch), findsNothing);
+
+    response = _active('one');
+    await nextCheck(tester);
+    expect(tracker.hasDisaster, isTrue);
+    expect(find.byType(Switch), findsOneWidget);
+    // 災害が始まっただけでは、同意したことにしない。
+    expect(tracker.consented, isFalse);
+
+    response = http.Response('', 500);
+    await nextCheck(tester);
+    expect(tracker.hasDisaster, isTrue);
+
+    response = http.Response('{"disaster":null}', 200);
+    await nextCheck(tester);
+    expect(tracker.hasDisaster, isFalse);
+    expect(find.byType(Switch), findsNothing);
+  });
 
   testWidgets('災害がない間は定期確認してもGPS・避難所APIを呼ばない', (tester) async {
     await open(tester);
