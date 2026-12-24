@@ -33,6 +33,7 @@ class ShelterArrivalPage extends StatefulWidget {
     this.userId,
     this.now,
     this.onStaysChanged,
+    this.onOpenAnnouncements,
   });
 
   final Shelter shelter;
@@ -42,6 +43,7 @@ class ShelterArrivalPage extends StatefulWidget {
   final Future<void> Function(Shelter shelter)? onCheckIn;
   final UserRegistrationService? registrationService;
   final String? userId;
+  final VoidCallback? onOpenAnnouncements;
 
   /// チェックイン・チェックアウトの操作が終わったときに呼ぶ。
   /// 移動の途中で失敗しても滞在状態は変わりうるので、成否にかかわらず呼ぶ。
@@ -586,6 +588,16 @@ class _ShelterArrivalPageState extends State<ShelterArrivalPage>
                       : '現在地を再確認中…',
                 ),
               ),
+              if (widget.onOpenAnnouncements != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: OutlinedButton.icon(
+                    key: const ValueKey('open-announcements-button'),
+                    onPressed: widget.onOpenAnnouncements,
+                    icon: const Icon(Icons.campaign_outlined),
+                    label: const Text('この避難所の掲示板を見る'),
+                  ),
+                ),
               TextButton.icon(
                 onPressed: _foreground && !_checking && !_loading
                     ? _restart

@@ -9,6 +9,7 @@ import 'screens/splash_screen.dart';
 import 'screens/user_registration_screen.dart';
 import 'services/location_report_api.dart';
 import 'services/location_tracker.dart';
+import 'services/shelter_announcement_api.dart';
 import 'services/user_identity_service.dart';
 import 'services/user_registration_service.dart';
 import 'services/user_session.dart';
@@ -50,10 +51,12 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
 
   /// 画面を移っても送信を続けるため、アプリ全体で1つだけ持つ。
   LocationTracker? _tracker;
+  late final ShelterAnnouncementApi _announcementApi;
 
   @override
   void initState() {
     super.initState();
+    _announcementApi = ShelterAnnouncementApi(client: widget.session?.client());
     final session = widget.session;
     if (session == null) return;
     session.onExpired = _handleSessionExpired;
@@ -80,6 +83,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     widget.session?.onExpired = null;
     _tracker?.dispose();
+    _announcementApi.close();
     super.dispose();
   }
 
@@ -120,6 +124,14 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
         UserRegistrationService(client: widget.session?.client());
     final userId = widget.session?.userId ?? widget.userId;
 
+    void openHousehold() {
+      Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => HouseholdScreen(service: service, userId: userId),
+        ),
+      );
+    }
+
     Widget watchDisaster(Widget child) => DisasterWatch(
       tracker: _tracker,
       child: child,
@@ -129,23 +141,31 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
           registrationService: service,
           userId: userId,
           onStaysChanged: _tracker?.recheck,
+          onOpenAnnouncements: () {
+            _navigatorKey.currentState?.push<void>(
+              MaterialPageRoute<void>(
+                builder: (_) => ShelterMapScreen(
+                  openHousehold: openHousehold,
+                  announcementApi: _announcementApi,
+                  initialSelectedShelter: shelter,
+                  initialTabIndex: 1,
+                ),
+              ),
+            );
+          },
         ),
       ),
     );
 
-    void openHousehold() {
-      Navigator.of(context).push<void>(
-        MaterialPageRoute<void>(
-          builder: (_) => HouseholdScreen(service: service, userId: userId),
-        ),
-      );
-    }
-
     return watchDisaster(
       SurveyPage(
         openHousehold: openHousehold,
-        nextScreenBuilder: (context) =>
-            watchDisaster(ShelterMapScreen(openHousehold: openHousehold)),
+        nextScreenBuilder: (context) => watchDisaster(
+          ShelterMapScreen(
+            openHousehold: openHousehold,
+            announcementApi: _announcementApi,
+          ),
+        ),
       ),
     );
   }

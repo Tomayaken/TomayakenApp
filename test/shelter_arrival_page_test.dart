@@ -64,7 +64,11 @@ void main() {
     actions = 0;
   });
 
-  Future<void> open(WidgetTester tester, {bool connectAction = true}) async {
+  Future<void> open(
+    WidgetTester tester, {
+    bool connectAction = true,
+    VoidCallback? onOpenAnnouncements,
+  }) async {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     addTearDown(() async {
       await tester.pumpWidget(const SizedBox.shrink());
@@ -83,6 +87,7 @@ void main() {
                   actions++;
                 }
               : null,
+          onOpenAnnouncements: onOpenAnnouncements,
         ),
       ),
     );
@@ -91,6 +96,15 @@ void main() {
 
   bool enabled(WidgetTester tester) =>
       tester.widget<FilledButton>(button).onPressed != null;
+
+  testWidgets('到着確認から選択中の避難所掲示板を開ける', (tester) async {
+    var opened = 0;
+    await open(tester, onOpenAnnouncements: () => opened++);
+
+    await tester.tap(find.byKey(const ValueKey('open-announcements-button')));
+
+    expect(opened, 1);
+  });
 
   testWidgets('一覧の古い距離を使わず、圏外→圏内→圏外でボタンを切り替える', (tester) async {
     await open(tester);
