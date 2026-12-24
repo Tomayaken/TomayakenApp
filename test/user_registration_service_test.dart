@@ -106,6 +106,91 @@ void main() {
     expect(jsonDecode(request.body), {'name': '山田太郎', 'careNeeds': <String>[]});
   });
 
+  test('世帯APIの一覧・追加・編集・削除を認証付きで呼び出す', () async {
+    final requests = <http.Request>[];
+    final tokenStorage = _MemoryDeviceTokenStorage()
+      ..tokens['user-id'] = 'saved-token';
+    final client = MockClient((request) async {
+      requests.add(request);
+      final statusCode = request.method == 'POST' ? 201 : 200;
+      return http.Response('{}', statusCode);
+    });
+    final service = UserRegistrationService(
+      client: client,
+      baseUri: Uri.parse('https://example.com'),
+      tokenStorage: tokenStorage,
+    );
+
+    await service.householdRequest('user-id', 'GET');
+    await service.householdRequest(
+      'user-id',
+      'POST',
+      data: {'name': '子ども', 'careNeeds': <String>[]},
+    );
+    await service.householdRequest(
+      'user-id',
+      'PATCH',
+      memberId: 'member-id',
+      data: {'name': '子ども'},
+    );
+    await service.householdRequest('user-id', 'DELETE', memberId: 'member-id');
+
+    expect(requests.map((request) => request.method).toList(), [
+      'GET',
+      'POST',
+      'PATCH',
+      'DELETE',
+    ]);
+    expect(requests.map((request) => request.url.path).toList(), [
+      '/api/v1/me/household',
+      '/api/v1/me/household/members',
+      '/api/v1/me/household/members/member-id',
+      '/api/v1/me/household/members/member-id',
+    ]);
+    expect(
+      requests.every(
+        (request) => request.headers['authorization'] == 'Bearer saved-token',
+      ),
+      isTrue,
+    );
+    expect(jsonDecode(requests[1].body), {
+      'name': '子ども',
+      'careNeeds': <String>[],
+    });
+  });
+
+  test('滞在中メンバーの削除エラーコードを保持する', () async {
+    final service = UserRegistrationService(
+      client: MockClient(
+        (_) async => http.Response.bytes(
+          utf8.encode(
+            jsonEncode({
+              'error': {
+                'code': 'MEMBER_CHECKED_IN',
+                'message': 'Member is checked in.',
+              },
+            }),
+          ),
+          409,
+        ),
+      ),
+      baseUri: Uri.parse('https://example.com'),
+      tokenStorage: _MemoryDeviceTokenStorage()
+        ..tokens['user-id'] = 'saved-token',
+    );
+
+    await expectLater(
+      service.householdRequest('user-id', 'DELETE', memberId: 'member-id'),
+      throwsA(
+        isA<HouseholdException>().having(
+          (error) => error.code,
+          'code',
+          'MEMBER_CHECKED_IN',
+        ),
+      ),
+    );
+  });
+
   test('登録済みユーザーは保存した端末トークンで名前を更新する', () async {
     SharedPreferences.setMockInitialValues({'user_id': 'user-id'});
     final tokenStorage = _MemoryDeviceTokenStorage()

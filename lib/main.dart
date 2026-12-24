@@ -125,7 +125,11 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     final userId = widget.session?.userId ?? widget.userId;
 
     void openHousehold() {
-      Navigator.of(context).push<void>(
+      final navigator = _navigatorKey.currentState;
+      if (navigator == null) {
+        throw StateError('The root navigator is not available.');
+      }
+      navigator.push<void>(
         MaterialPageRoute<void>(
           builder: (_) => HouseholdScreen(service: service, userId: userId),
         ),
