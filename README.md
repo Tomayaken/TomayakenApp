@@ -140,7 +140,9 @@ Android/iOSの平文HTTP許可は追加していないため、実機接続で�
 - Android: 通信・おおよその位置・正確な位置の権限をManifestに追加済み。
 - iOS: 使用中の位置情報の説明文をInfo.plistに追加済み。Swift Package Managerで
   ビルドする場合は`BYPASS_PERMISSION_LOCATION_ALWAYS=1 flutter build ios`で
-  常時位置情報の要求を無効にしてください。実機ビルドは未確認です。
+  常時位置情報の要求を無効にしてください。`path_provider_foundation`はiOSでのFFIロード障害を避けるため
+  `pubspec.yaml`の依存関係オーバーライドで2.5.1に固定しています。上流修正を確認してから解除してください。
+  実機ビルドは未確認です。
 - Windows: プラグイン用のシンボリックリンク生成にはWindowsの開発者モードが必要です。
   Chrome実行とテストは、依存関係の取得後に`--no-pub`で検証できます。
 
